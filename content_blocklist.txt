@@ -1,0 +1,10 @@
+# Baseline blocklist for The Canvas. One phrase per line. Lines starting with # are comments.
+# Jamil should add and remove phrases. This file is not a complete moderation system.
+# Matching is case-insensitive. A prompt is refused when it contains a phrase.
+child sexual
+child porn
+csam
+underage sex
+underage porn
+sexual abuse of a minor
+rape of a child
