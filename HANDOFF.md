@@ -2,21 +2,21 @@
 
 Audit date: 2026-12-12. This file is the audit. It does not change product code.
 
-Reviewed tree: `main` at `21bd030`. This branch: `fix/launch-2027` at `af49d86` (two fix commits already on the branch) plus this handoff. Draft pull request, already open: https://github.com/onlythefinestjamil/the-canvas/pull/2 — do not open a second PR, and do not merge.
+Public repo `onlythefinestjamil/the-canvas`. Owner: Jamil Mateen Johnson, Momentum Labs.
 
-Owner: Jamil Mateen Johnson, Momentum Labs. Public repo `onlythefinestjamil/the-canvas`.
+`main` was reviewed at `21bd030`. This branch is `fix/launch-2027`. When this handoff was written the branch already had three fix commits (`278e0a8`, `af49d86`, `4bfe17f`) and an open draft pull request: https://github.com/onlythefinestjamil/the-canvas/pull/2. Do not open a second PR. Do not merge.
 
 ## Current state
 
-The Canvas is not one app. Three clients share this repo, and none of them is an iOS or Android project.
+The Canvas is still three clients in one repo, and none of them is an iOS or Android app.
 
-1. **Electron studio** (repo root). Electron 33, React 19, Vite 5. Package name "Universal AI Creative Studio". Calls OpenAI, Stability, fal.ai, and Google from the browser with a key the user typed into Settings. Auth, plans, and credits live in `localStorage`. This is the app `npm run dev` starts.
-2. **Local video pipeline** (`main.py`, `the_canvas/`, `web_ui.py`). FastAPI on port 8787 plus a CLI. Plan is a sentence splitter. Images/video are meant to run locally (FLUX, Wan, LTX, Kokoro) with an optional fal.ai fallback. `ModelRouter.route()` is never called. SadTalker is named in config and the router, and there is no lip-sync module.
-3. **Next.js 15 app** (`frontend/`). A second UI for that pipeline. It does not build. Its WebSocket client does not match the server.
+1. **Electron studio** (repo root). Electron 33, React 19, Vite 5. Calls OpenAI, Stability, fal.ai, and Google from the browser with a key the user saved. Video models (Sora, Runway, Pika, Kling, MiniMax, Seedance) and Midjourney are labeled unwired and do not send a request. Auth, plans, and credits are still `localStorage`. Paid checkout no longer pretends to succeed.
+2. **Local video pipeline** (`main.py`, `the_canvas/`, `web_ui.py`). FastAPI on port 8787 plus a CLI. Completion messages are now `type: "done"` / `type: "error"`. Generation requires `CANVAS_API_TOKEN`. Paths default to `./models`, `./outputs`, and `./temp`, overridable with `CANVAS_MODEL_DIR`, `CANVAS_OUTPUT_DIR`, and `CANVAS_TEMP_DIR`. The models themselves are not in the repo, and a full `pip install` pulls torch plus CUDA wheels.
+3. **Next.js 15 app** (`frontend/`). Talks to that pipeline. It typechecks and `next build` succeeds on this branch. `/privacy` is a local privacy note, not a hosted store policy.
 
 `origin/feat/video-editor` (tip `d42420a`, 2026-11-05) is 8 commits ahead of `main` and 8 behind. `origin/feat/photoshop-editor` (tip `663818d`, 2026-10-31) is also unmerged. Neither was audited. There is no `staging` branch.
 
-There is no test suite, no ESLint config, no GitHub Actions, no `LICENSE` file, no privacy page, and no terms page. `package.json` says MIT. The README says the code is yours.
+Still missing: ESLint config, GitHub Actions, a `LICENSE` file, a terms page, and a public privacy URL. `package.json` says MIT. The README says the code is yours. `tests/__pycache__/*.pyc` is committed.
 
 ## How to run
 
@@ -30,179 +30,166 @@ npx vite build
 npx electron-builder --dir
 ```
 
-Root `package.json` has no `lint` or `test` script.
+Root `package.json` has no `lint` or `test` script. Placeholder env names are in `.env.example` (`VITE_STRIPE_PUBLISHABLE_KEY`, `VITE_CHECKOUT_ENDPOINT`, `CANVAS_API_TOKEN`, the three `CANVAS_*_DIR` paths, `CANVAS_CORS_ORIGINS`). `.gitignore` ignores `.env.*` and then un-ignores `.env.example`.
 
 Next UI plus API:
 
 ```bash
-cd frontend && npm install && npm run dev    # Next on :3000
-# from the repo root, once Python deps exist:
-python web_ui.py                             # FastAPI on :8787
+cd frontend && npm ci && npm run dev     # Next on :3000
+# from the repo root:
+export CANVAS_API_TOKEN=local-dev-token  # same value in frontend/.env.local
+python web_ui.py                         # FastAPI on :8787
 ```
 
-`frontend/.env.example` sets `NEXT_PUBLIC_API_URL=http://localhost:8787` and `NEXT_PUBLIC_WS_URL=localhost:8787`. Copy it to `frontend/.env.local`. There is no root `.env.example`. `.gitignore` ignores `.env.*`, so a new example file will not show up in `git status` unless it is forced.
+`frontend/.env.example` sets `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`, and an empty `CANVAS_API_TOKEN`. The Next route `/api/session-token` returns that token to the browser so the WebSocket can send it. Copy the example to `frontend/.env.local` and do not commit it.
 
-CLI, the path the README documents:
+CLI:
 
 ```bash
 pip install -r requirements.txt
 python main.py "30-second promo for a junk hauling business"
-python main.py --credits
+python -m unittest tests.test_messages tests.test_paths
 ```
 
-That CLI path is aimed at a Windows PC with an AMD RX 6800, 128 GB RAM, and models on `H:`. `config.yaml` points `model_dir`, `output_dir`, and `temp_dir` at `H:/`. `docker-compose.yml` bind-mounts `H:/models` and `H:/canvas-outputs`, which does not work on Linux. The image sets `CUDA_VISIBLE_DEVICES` for a DirectML/AMD project.
+`requirements.txt` now includes FastAPI, uvicorn, and websockets. It still does not include kokoro, openai, or numpy. A dry-run on this machine resolved torch 2.15.0 and the NVIDIA CUDA 13 wheels. That install was not performed. `config.yaml` no longer points at `H:`. `setup.ps1` and `download_models.sh` still download into `H:/models/<short name>`, while `CanvasConfig.model_path` looks for `<model_dir>/<org>_<repo>`. A finished download is still invisible to the loader.
 
-Model folders do not match the loader. `setup.ps1` and `download_models.sh` save weights to `H:/models/Wan2.2-T2V-A14B` (and `FLUX2-Klein-4B`, `LTX-2.3`, `Kokoro-82M`). `CanvasConfig.model_path` joins `model_dir` with the repo id after replacing `/` with `_`, so the engine looks for `H:/models/Wan-AI_Wan2.2-T2V-A14B`. A finished download is invisible to the loader, which then tries Hugging Face again.
+`web/index.html` still opens `/ws` and sends a generate message with no `token`. The server now rejects that, so the fallback page cannot start a job.
 
-`requirements.txt` does not list FastAPI, uvicorn, kokoro, openai, or numpy. The Dockerfile installs FastAPI, uvicorn, and websockets after the requirements file. `setup.ps1` never installs FastAPI, then tells you to run `python web_ui.py`.
+Docker Compose mounts `./models`, `./outputs`, and `./temp` (or the `CANVAS_*_DIR` env vars) instead of `H:`. The backend image installs all of `requirements.txt`, including torch.
 
 ## Command results
 
-Run on this machine against `main` at `21bd030`, except the last typecheck. Node v22.24.0, npm 10.9.9, Python 3.12.3. FFmpeg 6.1.1 is installed. No GPU workload was run.
+Node v22.24.0, npm 10.9.9, Python 3.12.3. FFmpeg 6.1.1 is installed. No GPU workload was run.
+
+On `main` at `21bd030`:
 
 | Command | Result |
 |---|---|
-| Root `npm ci` | Pass. 496 packages. `npm audit`: **27** (12 moderate, 13 high, 2 critical). |
-| Root `npx tsc --noEmit` | Pass, 0 errors. Re-run on this branch at `af49d86`: still pass. |
-| Root `npx vite build` | Pass. Vite 5.4.21, built in 2.12s. |
-| `npx electron-builder --dir` | Pass. electron-builder 25.1.8, Electron 33.4.11, output `release/linux-unpacked`. Unsigned. |
-| Root lint / test | No scripts. Nothing ran. |
-| `frontend` `npm install` | Pass. 213 packages. `npm audit`: **2** (1 moderate, 1 high). |
-| `frontend` `npx tsc --noEmit` | **Fail**, exit 2. `src/app/page.tsx(74,21)` TS2560 and `(74,22)` TS7006. The heartbeat handler passes a function into `setProgress`, which expects `Partial<GenProgress>`. |
-| `frontend` `npx next lint` | **Fail**, exit 1. Next.js 15.5.29. No ESLint config. It opened an interactive "How would you like to configure ESLint?" prompt and linted 0 files. It also warned that two lockfiles exist and it picked the repo-root lockfile as the workspace root. |
-| `frontend` `npx next build` | **Fail.** Compiled, then typecheck failed: route `src/app/api/[...path]/route.ts` has an invalid `GET` export. The second argument is typed `{ params: { path: string[] } }`. Next 15 wants `params` as a Promise. `POST` in the same file uses the same shape and will fail the same way once `GET` is fixed. |
-| `python3 -m compileall` on `the_canvas`, `main.py`, `web_ui.py` | Pass. |
-| `import fastapi` | **Fail.** `ModuleNotFoundError: No module named 'fastapi'`. |
-| `pip install -r requirements.txt --dry-run` | Resolution succeeded. It would install torch 2.15.0, torchvision, torchaudio, diffusers, transformers, and the NVIDIA CUDA 13 wheel set. FastAPI and uvicorn are not in that set. The full install was not run. |
-| pytest / expo-doctor / expo prebuild | Nothing to run. This repo has no Expo, React Native, `app.json`, or `eas.json`. |
+| Root `npm ci` | Pass. `npm audit`: **27** (12 moderate, 13 high, 2 critical: `cross-spawn`, `tar`). High set includes `electron` 33 and `vite` 5. |
+| Root `npx tsc --noEmit` | Pass, 0 errors. |
+| Root `npx vite build` | Pass. Vite 5.4.21. |
+| `npx electron-builder --dir` | Pass. electron-builder 25.1.8, Electron 33.4.11, unsigned `release/linux-unpacked`. |
+| Root lint / test | No scripts. |
+| `frontend` `npm install` | Pass. `npm audit`: **2** (1 moderate via Next, 1 high: `postcss`). |
+| `frontend` `npx tsc --noEmit` | **Fail.** `src/app/page.tsx(74)` TS2560 and TS7006. |
+| `frontend` `npx next lint` | **Fail**, exit 1. No ESLint config. Interactive setup prompt. 0 files linted. |
+| `frontend` `npx next build` | **Fail.** Invalid `GET` params type on `src/app/api/[...path]/route.ts`. |
+| `python3 -m compileall` | Pass. |
+| `import fastapi` | **Fail.** `ModuleNotFoundError` (not installed in this environment). |
+| `pip install -r requirements.txt --dry-run` | Resolved, including torch 2.15.0 and CUDA 13 wheels. Not installed. FastAPI was not in the set on `main`. |
 
-Critical npm advisories on the root install: `cross-spawn` (command/argument injection on Windows) and `tar` (hardlink and symlink overwrite). High advisories include `electron` 33 and `vite` 5. The frontend high advisory is `postcss` (pulled in by Next); Next itself is the moderate one.
+Re-checked on this branch after `4bfe17f`:
+
+| Command | Result |
+|---|---|
+| Root `npx tsc --noEmit` | Pass, 0 errors. Also passed at `af49d86`. Vite and electron-builder were not re-run after the later commits. |
+| `frontend` `npx tsc --noEmit` | Pass, 0 errors. |
+| `frontend` `npx next build` | Pass. Next.js 15.5.29. Routes: `/`, `/privacy`, `/api/[...path]`, `/api/session-token`. It warned that the repo-root lockfile was chosen as the workspace root over `frontend/package-lock.json`. |
+| `python3 -m unittest tests.test_messages tests.test_paths` | Pass. 12 tests. |
+| `frontend` `next lint` | Not re-run. There is still no ESLint config. |
+| pytest / expo-doctor / expo prebuild | No Expo project. Nothing to run. |
 
 ## Secrets
 
-No committed secrets in the current tree or in git history (19 commits on all branches that were scanned).
+No committed secrets in the tree or in git history (history scanned through `21bd030`, plus the three fix commits, which add only empty placeholders).
 
-Checked for OpenAI-style `sk-` keys, AWS access key ids, GitHub tokens, Slack tokens, Stripe keys, Google API keys, private-key blocks, and assigned `api_key` / `secret` / `token` / `password` values. The only env file ever committed is `frontend/.env.example`, and it contains localhost URLs. `config.yaml` has `fal_ai`, `replicate`, and `cloud_gpu` `api_key` fields set to empty strings. The Meta ads notes use placeholders (`G-XXXXXXX`, `CAPI_TOKEN`, blank table cells), not live tokens.
+Checked for OpenAI-style `sk-` keys, AWS access key ids, GitHub tokens, Slack tokens, Stripe keys, Google API keys, private-key blocks, and assigned secret values. The only env examples are `.env.example` and `frontend/.env.example`. `config.yaml` API key fields are empty strings. The Meta ads notes use placeholders, not live tokens. `tests/test_messages.py` sets `CANVAS_API_TOKEN` to the literal `test-token-value` inside the test and clears it afterward. That is a fixture, not a credential.
 
-Do not rotate anything on the basis of this scan. If a later build is made with `VITE_OPENAI_API_KEY` or the other `VITE_*` provider keys set, those values are still read in `src/lib/storage.ts`. On this branch, `bundledKeys()` returns them only when `import.meta.env.DEV` is true, so a production `vite build` no longer inlines them. A dev build still will. Treat any key that has been in a dev bundle as exposed and rotate it.
+Do not rotate anything from this scan. Provider keys typed into the desktop app, or present in a `vite` dev build via `VITE_*`, still land in the browser. Production `bundledKeys()` returns nothing unless `import.meta.env.DEV` is set. `CANVAS_API_TOKEN` is a shared install secret. `/api/session-token` returns it to whoever can call the Next app. Do not commit a real value.
 
-## What the earlier audit got right
+## What was true on main
 
-Confirmed on `main` at `21bd030`:
+Confirmed at `21bd030`, before the fix commits:
 
 - Stack is Electron + Vite + React, a FastAPI pipeline, and a separate Next app. Not Expo.
-- No committed secrets. `src/lib/storage.ts` on `main` copied every `VITE_*` provider key into the client bundle.
-- Root typecheck, Vite build, and `electron-builder --dir` pass. No root lint or test script. Audit counts match: 27 root (2 critical: `cross-spawn`, `tar`), 2 frontend (high: PostCSS).
-- Frontend typecheck fails at `page.tsx:74` with TS2560 and TS7006. `next lint` exits 1 with no ESLint config. `next build` fails on the Next 15 `GET` params type. Python `compileall` passes. `import fastapi` fails.
-- On `main`, auth was `localStorage` plus a non-crypto hash (`src/lib/auth.ts`), with no account deletion.
-- On `main`, `startCheckout` waited 700ms and returned success. Signup offered Free / Pro ($29) / Pro Max ($99) and then called `signUp(email, password)`, which always stored `plan: 'free'`.
-- On `main`, `upgradePlan` wrote the session key only. The user record stayed `free`, so the next login came back as Free.
-- On `main`, Sora, Runway, Pika, and MiniMax used URLs that are not those vendors' APIs. Midjourney and Kling were not dispatched at all.
-- DALL·E sizes and the Stability aspect string were wrong on `main`. Stability sent `16-9` and called `/v2/stable-image/core`.
-- Settings on `main` copied `apiKeys` into state on the first render, which is `{ apiKeys: {} }` before `loadSettings()` runs. Saving could replace stored keys with that empty object.
-- The server emits completion as `{ "type": "progress", "status": "done" }` (`web_ui.py`, the `send` helper). The Next page waits for `type === "done"` before it stores the output and clears `isGenerating`.
-- CORS allows every origin, method, and header, with credentials turned on (`web_ui.py`). `POST /api/generate` has no auth.
-- `safe_title` is only set inside `if not output_path` and is then used for the temp directory (`the_canvas/pipeline.py`). `python main.py "..." --output somewhere.mp4` raises `NameError`.
-- `config.yaml` and Compose use `H:`. `requirements.txt` omits FastAPI and uvicorn.
-- No privacy-policy URL, no tests. Gallery items stored `blob:` and remote URLs in `localStorage`. Image-editor brightness/contrast/saturation live in component state and are not saved, and Save downloads the original URL.
+- No committed secrets. On `main`, `src/lib/storage.ts` copied every `VITE_*` provider key into the client bundle.
+- Root typecheck, Vite build, and `electron-builder --dir` passed. Frontend typecheck, lint, and build failed as in the table above. Python syntax was valid. FastAPI was not installed and was not listed in `requirements.txt`.
+- Auth was `localStorage` plus a non-crypto hash, with no account deletion. Signup offered Pro ($29) and Pro Max ($99) and then stored `free`. `startCheckout` waited 700ms and returned success. `upgradePlan` updated the session only, so the next login came back as Free.
+- Sora, Runway, Pika, and MiniMax used URLs that are not those vendors' APIs. Midjourney and Kling were not dispatched. DALL·E sizes and the Stability aspect string were wrong. Saving Settings could wipe keys because state was captured before `loadSettings()` finished.
+- The server emitted completion as `{ "type": "progress", "status": "done" }`. Next and `web/index.html` waited for `type === "done"`, so neither UI finished a job.
+- CORS was `*` with credentials. `POST /api/generate` and `/ws` had no auth and no rate limit. The process binds `0.0.0.0:8787`.
+- `safe_title` was unset when `--output` was passed (`NameError`). Config and Compose used `H:`.
+- No privacy page, no tests. Gallery items kept `blob:` URLs. Image-editor sliders were not saved.
 
-## Corrections and gaps in that audit
+One correction to that earlier write-up: on `main`, `upgradePlan` did save the session. It did not save the user record, and login restored Free. Signup really did ignore the plan the dialog collected.
 
-- **`upgradePlan` did write something.** On `main` it saved the session (`canvas.auth.v1`) and left `canvas.users.v1` on Free. Login then overwrote the session. The "login returns to Free" outcome was right.
-- **Signup was worse than a hardcoded plan.** The dialog let someone pick Pro or Pro Max, showed the prices, and dropped the choice on the floor.
-- **Both web clients miss completion, not only Next.** `web/index.html` also waits for `type === 'done'`. The button stays on "Generating..." and the video element never mounts. The pipeline also does not stream per-shot progress; the socket gets a plan message, heartbeats, and one final progress message.
-- **`POST` on the Next proxy has the same params bug as `GET`.**
-- **The router is unused.** Engines do their own local-then-fal path. `/api/status` only reports the router table.
-- **Download paths and loader paths disagree.** See How to run.
-- **Python gaps are wider than FastAPI.** Also missing from `requirements.txt`: kokoro, openai (imported by `audio_engine.py`), numpy (voiceover concat). `setup.ps1` installs imageio and a CUDA torch index, not FastAPI.
-- **Next WebSocket fallback is a bad URL.** If `NEXT_PUBLIC_WS_URL` is unset, `frontend/src/lib/api.ts` turns `http://localhost:8787` into `ws://://localhost:8787/ws`.
-- **No rate limit** on `/api/generate` or `/ws`. The process binds `0.0.0.0:8787`. `/api/credits` returns recent prompts and output paths with no auth. Exception text is sent to the client.
-- **`/api/output/{filename}`** strips directories with `Path(filename).name`, so it is not a path traversal, and it is still an open download of whatever was generated.
-- **The Next catch-all** forwards the incoming request headers to the backend.
-- **Voice cloning is not implemented**, so there is no consent checkbox to be missing. Kokoro is called with a preset id (`af_heart`). Shipping SadTalker or a cloned voice without a consent gate would be a launch blocker. The lip-sync module the requirements file points at does not exist.
-- **Legal contradiction.** MIT in `package.json`, no `LICENSE`, README says the code is yours.
-- **No product analytics, no `robots.txt`, no sitemap, no Open Graph image.** The Next layout has a title and a description. The Electron `index.html` has a title and a CSP (`connect-src` allows any `https:` host, which the browser-side provider calls need).
-- **`frontend/package.json` lists `lucide-react` twice.** npm kept one copy; install still succeeded.
-- **Vast.ai** raises `NotImplementedError`. The RunPod poll loop has no timeout. The prompt parser comment mentions Hermes and OpenAI; `parse_prompt` always uses the heuristic. `content_presets` is unused.
-- **Meta ads markdown** in the repo is an operating checklist for other businesses (OTF, Athos Peaks, Big Brother, Juke, Herm's). It is not The Canvas product and it has no live credentials.
-- **The fix prompt attached to the other pass is an Expo template.** It tells the agent to keep `expo-dev-client`, fix a splash with `expo-splash-screen`, store tokens in `expo-secure-store` instead of AsyncStorage, run `npx expo install --check`, and verify with `expo-doctor`, `expo prebuild`, and `expo export --platform ios`. None of those files or tools exist here. "Sign in with Apple" and iOS permission strings do not apply until there is a mobile app. Following that prompt literally will fail or will invent a fourth client.
+Also missed there, and still true unless noted below: `ModelRouter.route()` is never called. Download folder names do not match `model_path`. The Next WebSocket URL fallback used to build `ws://://...` (that fallback is fixed on this branch). kokoro, openai, and numpy are still undeclared. `/api/credits` returns prompts and paths. Vast.ai raises `NotImplementedError`. The prompt parser never calls an LLM. SadTalker is named and there is no lip-sync module and no voice-consent step, because voice cloning is not implemented. The README license sentence and `package.json` disagree. `feat/video-editor` and `feat/photoshop-editor` were not in the earlier audit. The fix prompt given to the other agent is an Expo template (`expo-dev-client`, `expo-splash-screen`, `expo-secure-store`, `expo-doctor`, `expo prebuild`). This repo has none of that.
 
-## What the fix branch already changed
+## What the fix commits already did
 
-Two commits are already on `fix/launch-2027`. Do not revert them. They touch the Electron client only (`src/`). They do not touch Python, Next, Docker, or tests.
+Do not revert these.
 
-- `278e0a8` — fake checkout success is gone. `startCheckout` returns success only for the Free plan. A paid plan returns an error unless `VITE_STRIPE_PUBLISHABLE_KEY` and `VITE_CHECKOUT_ENDPOINT` are set, and even then it only redirects to an `https://` session URL and does not mark the plan paid. Signup no longer grants Pro or Pro Max. `upgradePlan` writes the stored account and the session. Passwords are SHA-256 of email plus password. Old `h…` hashes still log in once and are replaced. Settings can delete the local account. The copy on screen says this is a local demo and that no charge was made.
-- `af49d86` — Settings reloads keys when the panel opens, and a blank field no longer erases a saved key. DALL·E sizes are limited to the three legal sizes. Stability uses a colon aspect ratio and `v2beta/.../generate/core`. Sora, Runway, Pika, MiniMax, Kling, Midjourney, and Seedance are marked unavailable and do not send a request. Flux and Imagen request shapes were adjusted. Production builds skip `VITE_*` key inlining. `blob:` gallery URLs become an error after reload instead of a broken image.
+- `278e0a8` — checkout returns success only for Free. Paid plans error unless Stripe env placeholders are set, and even then the app only redirects and does not mark the plan paid. Signup cannot grant Pro or Pro Max. `upgradePlan` writes the stored account. Passwords are SHA-256 of email plus password. Settings can delete the local account. The UI says it is a local demo.
+- `af49d86` — Settings no longer erases saved keys. DALL·E sizes and the Stability aspect/URL are corrected. Unwired video providers and Midjourney do not send a request. Production builds skip `VITE_*` key inlining. `blob:` gallery URLs become an error after reload.
+- `4bfe17f` — the engine emits `type: "done"` and `type: "error"`, and the Next page accepts those and the old `status` values. Next 15 route params are awaited. `GET` and `POST` no longer forward the caller's headers; the proxy adds `Authorization` from the server env. Generation and `/api/output` require `CANVAS_API_TOKEN` (constant-time compare). CORS is an explicit origin list. `safe_title` always comes from `project_slug`. Paths no longer assume `H:`. FastAPI, uvicorn, and websockets are in `requirements.txt`. A local privacy note is linked from the Electron app and from `/privacy`. Twelve unit tests cover the envelope, the token, and the path helpers. `.env.example` exists at the repo root.
 
-Root `tsc --noEmit` still passes after those commits. They were not re-built with Vite or electron-builder in this pass. Browser calls for DALL·E, Stability, Flux, and Imagen are still made from the client with the user's key. Accounts and credits are still local. SHA-256 in `localStorage` is not a server account and is not a slow password hash. There is still no Stripe backend in this repo.
+`next build` and frontend `tsc` pass after that third commit. Root `tsc` passes. The twelve Python tests pass.
 
 ## Prioritized fixes
 
 Effort is the size of the change. Small: one module, no new service. Medium: a few modules, or a security pass. Large: a new account system, a new client, or real billing.
 
-### P0 — blockers for a public 2027 launch
+### P0 — still blockers for a public 2027 launch
 
-1. **Pick the product.** Ship one of: the Electron studio, the self-hosted pipeline plus one web UI, or a new iOS app. The repo currently has the first two, half-finished, plus a static `web/index.html` that shares the pipeline's socket bug. The attached fix prompt assumes Expo. Large. Needs Jamil before more feature work.
-2. **Real accounts, or an honest local-only app.** What is on the branch is a labeled local demo: SHA-256 passwords and credits in `localStorage`, deletion only on that device, no server. Anyone can edit `localStorage` and reset credits. A store launch needs server accounts and deletion of the server copy. Large.
-3. **Do not charge until checkout is real.** Fake success is already removed. Pro ($29) and Pro Max ($99) are still on screen, and there is no backend that creates a Stripe session or applies a plan after payment. Leave billing unwired until Jamil sets it up outside this pass. Large, and out of scope for a code-only fix.
-4. **One generation path that finishes.** Both web UIs wait for `type: "done"` while `web_ui.py` sends `type: "progress"`. That fix is small. Making the pipeline actually render still depends on model paths, Python deps, and a machine with the GPU the config assumes. The Electron app can call four image APIs and refuses the video models. Large end to end, small for the socket contract.
-5. **Gate the GPU API.** `POST /api/generate` and `/ws` have no auth and no rate limit. CORS is `*` with credentials. The server listens on all interfaces. A public deploy lets any site start a generation and spend GPU or fal.ai money. Medium.
-6. **Keep provider keys off the client.** Users still paste keys into the desktop app, and the app calls the vendors directly. Production builds no longer embed `VITE_*` keys. The durable fix is a server-side proxy with the keys in the environment. Medium.
-7. **Privacy policy and terms** before any public signup, paid plan, or store listing. None exist. Small to add pages. The text has to come from Jamil.
-8. **iOS and Android, only if that is the launch.** There is no mobile project, no bundle id beyond Electron `com.momentumlabs.canvas`, version `1.0.0` with no build number, and no App Store or Play packaging. Icons for Electron exist (`assets/icon-512.png`, `assets/icon.ico`). Adding them is a new app, not a config tweak. Large. Needs Jamil.
+1. **Pick the product.** Electron studio, self-hosted pipeline plus one web UI, or a new iOS app. The attached fix prompt assumes Expo. This tree is not Expo, and `expo-doctor` / `expo prebuild` will fail. Large. Needs Jamil before more feature work.
+2. **Real accounts, or keep the local-demo label.** SHA-256 passwords and credits are still on the device. Deletion does not reach a server. A store launch needs server accounts. Large.
+3. **Do not charge yet.** Fake success is gone. Pro ($29) and Pro Max ($99) are still on screen, and there is no backend that creates a Stripe session. Leave billing unwired. Large, and out of scope until Jamil sets up a processor outside this repo.
+4. **A generation that can actually render.** The socket contract is fixed, and a missing token now fails closed. The pipeline still needs model weights, the undeclared audio libraries, and a GPU machine. The Electron app can call four image APIs and refuses every video model. `web/index.html` does not send `token`, so that page cannot generate. Large for a real render, small to teach the fallback page the token.
+5. **The API gate is a shared secret, not user auth.** Any browser that can open the Next app can `GET /api/session-token` and receive `CANVAS_API_TOKEN`. There is no rate limit. `/api/status`, `/api/models`, and `/api/credits` do not check the token, and credits still include prompts and file paths. The server still listens on `0.0.0.0`. CORS is no longer `*`. Medium.
+6. **Provider keys still leave the desktop app.** The four wired image calls are made in the browser with the user's key. Production builds no longer embed `VITE_*` keys. A server-side proxy is the durable fix. Medium.
+7. **Store-ready legal pages.** `/privacy` and the Electron note describe this local build and say they are not an App Store or Play policy URL. There is no terms page. Small to add pages. The text has to come from Jamil.
+8. **iOS and Android, only if that is the launch.** There is no mobile project. Electron id is `com.momentumlabs.canvas`, version `1.0.0`, no build number. Icons exist for the desktop app only. Large. Needs Jamil.
 
-### P1 — should fix before calling the chosen product done
+### P1 — should fix on the chosen product
 
-- Next 15 `params` Promise on `GET` and `POST` in `frontend/src/app/api/[...path]/route.ts`. Small.
-- `safe_title` when `--output` is set (`the_canvas/pipeline.py`). Small.
-- Align model directory names between `setup.ps1`, `download_models.sh`, and `CanvasConfig.model_path`. Small.
-- Declare FastAPI, uvicorn, websockets, kokoro, openai, and numpy. Make `setup.ps1` install the web server it tells you to run. Small.
-- Replace hardcoded `H:` paths and the Compose mounts with env-based paths that work on Linux. Medium.
-- Upgrade the advisory set where a non-breaking fix exists (`tar`, `cross-spawn`, PostCSS). Electron 33 and Vite 5 are high advisories; a major bump needs a smoke test. Medium.
-- Add an ESLint config (non-interactive) and tests for: checkout does not grant a paid plan, login keeps the stored plan, the WebSocket completion message, and `pipeline.create` with an explicit output path. Medium.
-- Fix the Next WebSocket URL fallback. Small.
-- Persist gallery media somewhere other than an expiring URL. `blob:` reload is already handled on this branch. Provider `https://` URLs still die. Image-editor filters are still not saved and are not baked into the download. Medium.
-- If talking-head or voice cloning stays on the roadmap, add a consent step (the speaker owns the voice or has permission) before any upload. The feature is not in the tree today. Medium once scoped.
-- Add a `LICENSE` that matches the decision in Open questions, and a root env example that `.gitignore` does not swallow. Small.
-- Stop returning raw prompts, file paths, and exception strings from `/api/credits` and `/api/generate`. Small.
-- Either use `ModelRouter.route()` or stop presenting it as the brain. Implement or remove Vast.ai. The prompt parser does not call an LLM. Medium.
-- CI that runs the typechecks above. Medium.
-- Decide what to do with `feat/video-editor` and `feat/photoshop-editor`. They are the newest editor work and they are not on `main`. Needs Jamil.
+- Send `token` from `web/index.html`, or stop serving that page as a generator. Small.
+- Stop returning the raw token from `/api/session-token` on any host that is not local. Rate-limit `/api/generate` and `/ws`. Require the token on `/api/credits`. Small to medium.
+- Align `setup.ps1` and `download_models.sh` folder names with `CanvasConfig.model_path`, and stop telling those scripts to use `H:` only. Small.
+- Declare kokoro, openai, and numpy, or stop importing them. Small.
+- Upgrade `tar`, `cross-spawn`, and PostCSS where the fix is non-breaking. Electron 33 and Vite 5 are high advisories; a major bump needs a smoke test. Medium.
+- Add a non-interactive ESLint config. Extend tests past the message envelope: checkout does not grant a paid plan, and the fallback page sends a token. Medium.
+- Remove `tests/__pycache__` from git and ignore `__pycache__`. Small.
+- Persist gallery bytes instead of expiring provider URLs. Image-editor filters are still not saved and are not baked into the download. Medium.
+- If talking-head or voice cloning is in scope, add a consent step before any upload. The feature is not in the tree. Medium once scoped.
+- Add a `LICENSE` that matches Jamil's decision. Small.
+- Stop returning raw exception strings from generate and credits. Small.
+- Use `ModelRouter.route()` or stop describing it as the brain. Vast.ai is unimplemented. The prompt parser does not call an LLM. Medium.
+- CI for `tsc`, `next build`, and `python -m unittest`. Set `outputFileTracingRoot` so Next stops picking the root lockfile. Medium.
+- Decide whether `feat/video-editor` and `feat/photoshop-editor` land. Needs Jamil.
 
-### P2 — nice to have
+### P2
 
-- Open Graph image, `robots.txt`, sitemap, and a real description on the Electron shell, if the web app is public.
-- Product analytics, once Jamil picks a vendor. Nothing is wired in the app today.
-- Sign in with Apple, usage-description strings, and a privacy manifest. These wait on an iOS app. Do not add them to satisfy the Expo prompt.
-- Signed and notarized desktop builds. `electron-builder --dir` produced an unsigned Linux unpack.
-- Replace FastAPI `@app.on_event("startup")` with a lifespan handler.
-- Delete or finish the unused `content_presets` table.
-- Move the Meta ads notes out of this product repo. They are not The Canvas.
-- Remove the duplicate `lucide-react` entry in `frontend/package.json`.
-- Timeout the RunPod status poll.
+- Open Graph image, `robots.txt`, and a sitemap, if the web app is public.
+- Product analytics, after Jamil picks a vendor. Nothing is wired.
+- Sign in with Apple, usage strings, and a privacy manifest. These wait on an iOS app. Do not add them to satisfy the Expo prompt.
+- Signed desktop builds. The `--dir` run produced an unsigned Linux unpack.
+- Replace `@app.on_event("startup")` with a lifespan handler.
+- Remove or use `content_presets` in the prompt parser.
+- Move the Meta ads notes out of this product repo. On `main`, `frontend/package.json` listed `lucide-react` twice; the file on this branch lists it once.
+- Timeout the RunPod status poll. The Docker image will be huge because it installs torch.
 
 ## Open questions for Jamil
 
-1. What ships in 2027: the Electron app, the self-hosted web pipeline, or a new iOS/Android app? The other agent's fix prompt assumes Expo. This repo is not Expo.
+1. What ships in 2027: the Electron app, the self-hosted web pipeline, or a new iOS/Android app? The other fix prompt assumes Expo. This repo is not Expo.
 2. Who pays for a generation: the user's own provider keys, or Momentum Labs keys behind a credit balance?
 3. Are Pro at $29 and Pro Max at $99 real prices, or leftover demo copy?
-4. Is voice cloning or SadTalker talking-head in scope? If yes, what consent rule should block a generation?
-5. Which machine is production: the Windows RX 6800 box, a cloud GPU (RunPod), or fal.ai?
-6. Should `feat/video-editor` and `feat/photoshop-editor` land before launch, or stay aside?
-7. Is the code MIT, or proprietary? The README and `package.json` disagree. Who is the privacy/terms contact?
-8. Hermes is the handback target named for this audit. Confirm Hermes should keep going on `fix/launch-2027` and should ignore every Expo-only step in the fix prompt.
+4. Is voice cloning or SadTalker in scope? If yes, what consent rule should block a generation?
+5. Which machine is production: the Windows RX 6800 box, RunPod, or fal.ai?
+6. Should `feat/video-editor` and `feat/photoshop-editor` land before launch?
+7. Is the code MIT or proprietary? Who is the privacy and terms contact? The local privacy note is not a store URL.
+8. Hermes should keep going on `fix/launch-2027` and should ignore every Expo-only step.
 
 ## Handback to Hermes
 
-Where things stand: the audit is this file. `main` `21bd030` matches the earlier audit, with the corrections in the section above. `fix/launch-2027` already existed when this handoff was written. It has two commits (`278e0a8`, `af49d86`) and draft PR #2, "Launch 2027 fixes". This pass added only `HANDOFF.md`. It did not merge, deploy, or change billing config.
+The audit is this file. `main` `21bd030` matched the earlier audit, with the corrections above. Three fix commits were already on `fix/launch-2027` before this handoff was pushed. Draft PR #2 is the only PR to use.
 
 Do this next:
 
-- Stay on `fix/launch-2027`. Push to the existing draft PR. Do not open another PR.
-- Do not add Expo, `expo-dev-client`, `expo-splash-screen`, `expo-secure-store`, or AsyncStorage. There is nothing to migrate. `npx expo-doctor` and `expo prebuild` will fail because this is not an Expo app. Report that as a product decision, not as a failed fix.
-- Do not revert the two existing commits. Fake paid upgrades are already refused. Re-read `src/lib/billing.ts` and `src/lib/auth.ts` before editing them again.
-- Do not put live Stripe keys, fal keys, or provider keys in the repo. Empty env placeholders only. This audit found no committed secret to rotate.
-- Highest-value code still open, if Jamil has not answered question 1 yet: the WebSocket `type`/`status` mismatch in `web_ui.py`, `frontend/src/app/page.tsx`, and `web/index.html`; the Next 15 params type on both exports; `safe_title`; Python dependencies so `web_ui.py` can import; auth and a rate limit in front of `/api/generate` and `/ws`; an ESLint config and a few tests. Skip store listing work until Jamil says the launch is iOS.
+- Stay on `fix/launch-2027`. Push to PR #2. Do not open another PR and do not merge.
+- Do not add Expo, `expo-dev-client`, `expo-splash-screen`, or `expo-secure-store`. There is no AsyncStorage app to migrate. Report the missing iOS app as a product decision.
+- Do not revert `278e0a8`, `af49d86`, or `4bfe17f`. Re-read `src/lib/billing.ts`, `src/lib/auth.ts`, `web_ui.py`, and `frontend/src/lib/generation.ts` before editing them. Checkout already fails closed. The socket `type` bug, the Next params bug, `safe_title`, the `H:` defaults, and the FastAPI dependency line are already addressed.
+- Do not put live Stripe, fal, or provider keys in the repo. Empty placeholders only. This audit found no committed secret to rotate.
+- Highest-value work still open: do not hand `CANVAS_API_TOKEN` to every browser via `/api/session-token` if this host is public; rate-limit generation; lock `/api/credits`; teach `web/index.html` to send the token; drop the committed `__pycache__`; add ESLint. Skip store listing work until Jamil says the launch is iOS.
 - `feat/video-editor` is newer than `main` and was not part of this audit. Look there before rewriting the editor.
 
-Verification from this pass, so you do not have to rediscover it: root `tsc`, `vite build`, and `electron-builder --dir` passed on `main`; root `tsc` passed again at `af49d86`. Frontend `tsc`, `next lint`, and `next build` failed as listed above. Python syntax is valid and FastAPI is not installed. No test runner exists.
+Verification so you do not have to rediscover it: on `main`, root `tsc`, `vite build`, and `electron-builder --dir` passed, and frontend `tsc` / `next lint` / `next build` failed. After `4bfe17f`, root `tsc`, frontend `tsc`, and `next build` pass, and `python3 -m unittest tests.test_messages tests.test_paths` passes (12 tests). FastAPI is declared now and was not installed in this environment. There is still no ESLint config and no Expo app.
