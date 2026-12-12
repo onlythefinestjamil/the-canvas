@@ -23,7 +23,8 @@ export async function downloadItem(
     try {
       const buf = await blob.arrayBuffer();
       const result = await window.canvasAPI.saveBuffer({ defaultName: name, buffer: buf, extension: ext });
-      return { canceled: result.canceled, filePath: result.filePath };
+      if (result.filePath) return { canceled: result.canceled, filePath: result.filePath };
+      return { canceled: result.canceled };
     } catch (e) {
       console.warn('Electron save failed, falling back to browser download:', e);
     }

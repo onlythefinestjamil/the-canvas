@@ -11,12 +11,10 @@ export function galleryRecordForStorage(item: GenItem): GenItem {
   const url = item.resultUrl || '';
   const thumb = item.thumbnailUrl || '';
   if (item.storedLocally || url.startsWith('blob:') || thumb.startsWith('blob:')) {
-    return {
-      ...item,
-      resultUrl: undefined,
-      thumbnailUrl: undefined,
-      storedLocally: true,
-    };
+    const next: GenItem = { ...item, storedLocally: true };
+    delete next.resultUrl;
+    delete next.thumbnailUrl;
+    return next;
   }
   return item;
 }

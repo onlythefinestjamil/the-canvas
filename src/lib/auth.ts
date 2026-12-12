@@ -87,17 +87,23 @@ export async function hashPassword(password: string, email: string): Promise<str
 
 async function pbkdf2Matches(stored: string, password: string, email: string): Promise<boolean> {
   const parts = stored.split(':');
-  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
-  const iterations = Number(parts[1]);
+  const kind = parts[0];
+  const iterRaw = parts[1];
+  const saltB64 = parts[2];
+  const digest = parts[3];
+  if (parts.length !== 4 || kind !== 'pbkdf2' || iterRaw === undefined || saltB64 === undefined || digest === undefined) {
+    return false;
+  }
+  const iterations = Number(iterRaw);
   if (!Number.isFinite(iterations) || iterations < 1) return false;
   let salt: Uint8Array;
   try {
-    salt = b64ToBytes(parts[2]);
+    salt = b64ToBytes(saltB64);
   } catch {
     return false;
   }
   const dk = await derivePbkdf2(password, email, salt, iterations);
-  return timingSafeEqual(bytesToB64(dk), parts[3]);
+  return timingSafeEqual(bytesToB64(dk), digest);
 }
 
 function needsUpgrade(hash: string): boolean {

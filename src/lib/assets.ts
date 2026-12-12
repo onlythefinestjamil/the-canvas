@@ -61,23 +61,25 @@ export async function hydrateGallery(items: GenItem[]): Promise<GenItem[]> {
     if (!item.storedLocally) return item;
     const url = await loadAssetUrl(item.id);
     if (!url) {
-      return {
+      const missing: GenItem = {
         ...item,
-        resultUrl: undefined,
-        thumbnailUrl: undefined,
         storedLocally: false,
-        status: 'error' as const,
+        status: 'error',
         error: 'Saved preview is missing. Generate it again.',
       };
+      delete missing.resultUrl;
+      delete missing.thumbnailUrl;
+      return missing;
     }
-    return {
+    const restored: GenItem = {
       ...item,
       resultUrl: url,
       thumbnailUrl: url,
       storedLocally: true,
-      status: item.status === 'error' ? 'done' as const : item.status,
-      error: undefined,
+      status: item.status === 'error' ? 'done' : item.status,
     };
+    delete restored.error;
+    return restored;
   }));
 }
 
@@ -85,7 +87,11 @@ export async function hydrateHistory(entries: HistoryEntry[]): Promise<HistoryEn
   return Promise.all(entries.map(async (entry) => {
     if (!entry.storedLocally) return entry;
     const url = await loadAssetUrl(entry.id);
-    if (!url) return { ...entry, resultUrl: undefined, storedLocally: false };
+    if (!url) {
+      const missing: HistoryEntry = { ...entry, storedLocally: false };
+      delete missing.resultUrl;
+      return missing;
+    }
     return { ...entry, resultUrl: url, storedLocally: true };
   }));
 }

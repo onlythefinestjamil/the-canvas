@@ -40,12 +40,13 @@ export async function streamGeneration(
   onMessage: (msg: unknown) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const res = await fetch("/api/generate/stream", {
+  const init: RequestInit = {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(req),
-    signal,
-  });
+  };
+  if (signal) init.signal = signal;
+  const res = await fetch("/api/generate/stream", init);
   if (!res.ok || !res.body) {
     let detail = "";
     try {

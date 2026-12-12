@@ -39,11 +39,9 @@ async function proxy(request: NextRequest, context: RouteContext, method: "GET" 
   }
 
   try {
-    const res = await fetch(url, {
-      method,
-      headers: backendHeaders(request),
-      body: method === "POST" ? await request.text() : undefined,
-    });
+    const init: RequestInit = { method, headers: backendHeaders(request) };
+    if (method === "POST") init.body = await request.text();
+    const res = await fetch(url, init);
     const contentType = res.headers.get("content-type") || "";
     if (!contentType.includes("json")) {
       return new NextResponse(res.body, {

@@ -29,6 +29,21 @@ export type AppliedMessage =
   | { kind: "error"; message: string }
   | { kind: "ignore" };
 
+function progressPatch(msg: GenerationMessage): ProgressPatch {
+  const progress: ProgressPatch = {
+    status: (msg.status as ProgressPatch["status"]) || "planning",
+    message: msg.message || "",
+  };
+  if (msg.shots !== undefined) {
+    progress.shot = msg.shots;
+    progress.totalShots = msg.shots;
+  }
+  if (msg.duration !== undefined) progress.duration = msg.duration;
+  if (msg.aspect !== undefined) progress.aspect = msg.aspect;
+  if (msg.content_type !== undefined) progress.contentType = msg.content_type;
+  return progress;
+}
+
 /** The engine used to send completion as type "progress" with status "done". Accept both. */
 export function applyGenerationMessage(msg: GenerationMessage): AppliedMessage {
   const failed = msg.type === "error" || msg.status === "error";
@@ -44,15 +59,7 @@ export function applyGenerationMessage(msg: GenerationMessage): AppliedMessage {
   if (msg.type === "progress") {
     return {
       kind: "progress",
-      progress: {
-        status: (msg.status as ProgressPatch["status"]) || "planning",
-        message: msg.message || "",
-        shot: msg.shots,
-        totalShots: msg.shots,
-        duration: msg.duration,
-        aspect: msg.aspect,
-        contentType: msg.content_type,
-      },
+      progress: progressPatch(msg),
     };
   }
   return { kind: "ignore" };

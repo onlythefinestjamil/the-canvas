@@ -16,7 +16,11 @@ export const PLANS: PlanInfo[] = [
 ];
 
 export function planInfo(plan: Plan): PlanInfo {
-  return PLANS.find((p) => p.id === plan) || PLANS[0];
+  const match = PLANS.find((p) => p.id === plan);
+  const fallback = PLANS[0];
+  if (match) return match;
+  if (!fallback) throw new Error("Plans are not configured.");
+  return fallback;
 }
 
 export interface CheckoutResult {

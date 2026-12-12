@@ -16,8 +16,14 @@ import BrandMark from './components/BrandMark';
 import PrivacyNote from './components/PrivacyNote';
 import type { ModelDef, GenItem, Settings, GenSettings, AuthUser, Plan, HistoryEntry } from './types';
 
+function initialModel(): ModelDef {
+  const model = MODELS[0];
+  if (!model) throw new Error("No models are configured.");
+  return model;
+}
+
 export default function App() {
-  const [model, setModel] = useState<ModelDef>(MODELS[0]);
+  const [model, setModel] = useState<ModelDef>(initialModel);
   const [items, setItems] = useState<GenItem[]>([]);
   const [settings, setSettings] = useState<Settings>({ apiKeys: {}, theme: 'dark' });
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -172,14 +178,21 @@ export default function App() {
 
           {user ? (
             <button onClick={handleLogout} className="icon-btn" title={`${user.email} — log out`}>
-              <UserIcon size={14} /> {user.email.split('@')[0].slice(0, 8)}
+              <UserIcon size={14} /> {(user.email.split('@')[0] ?? user.email).slice(0, 8)}
               <LogOut size={13} style={{ marginLeft: 2 }} />
             </button>
           ) : (
             <button onClick={() => setAuthOpen(true)} className="btn">Sign in</button>
           )}
 
-          <SettingsPanel settings={settings} onSave={handleSaveSettings} plan={user?.plan || 'free'} onSelectPlan={handleSelectPlan} planMessage={planMessage} onDeleteAccount={user ? handleDeleteAccount : undefined} />
+          <SettingsPanel
+            settings={settings}
+            onSave={handleSaveSettings}
+            plan={user?.plan || 'free'}
+            onSelectPlan={handleSelectPlan}
+            planMessage={planMessage}
+            {...(user ? { onDeleteAccount: handleDeleteAccount } : {})}
+          />
         </div>
       </header>
 

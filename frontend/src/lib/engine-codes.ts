@@ -15,8 +15,8 @@ const COPY: Record<string, string> = {
 
 /** Sentences we wrote. Engine exception text is never shown. */
 export function messageForCode(code: unknown): string {
-  if (typeof code === "string" && COPY[code]) return COPY[code];
-  return COPY.generation_failed;
+  const sentence = typeof code === "string" ? COPY[code] : undefined;
+  return sentence || "Generation failed. Try again.";
 }
 
 export function textForEngineError(msg: { code?: unknown; message?: unknown }): string {

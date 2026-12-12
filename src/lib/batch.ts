@@ -1,4 +1,4 @@
-import type { ModelDef, GenSettings, GenItem, BatchCount } from '../types';
+import type { ModelDef, GenSettings, GenItem, BatchCount, HistoryEntry } from '../types';
 import { generate } from './api';
 import { loadAssetUrl, persistAsset } from './assets';
 import { addHistory } from './history';
@@ -54,17 +54,18 @@ export async function runBatch(
         const storedLocally = await persistAsset(item.id, url);
         const localUrl = storedLocally ? await loadAssetUrl(item.id) : null;
         const displayUrl = localUrl || url;
-        addHistory({
+        const historyEntry: HistoryEntry = {
           id: item.id,
           prompt,
           modelId: model.id,
           modelName: model.name,
           settings,
           createdAt: item.createdAt,
-          resultUrl: storedLocally ? undefined : displayUrl,
           category: model.category,
           storedLocally,
-        });
+        };
+        if (!storedLocally) historyEntry.resultUrl = displayUrl;
+        addHistory(historyEntry);
         onUpdate(item.id, { status: 'done', resultUrl: displayUrl, thumbnailUrl: displayUrl, storedLocally });
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;

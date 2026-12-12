@@ -8,6 +8,11 @@ import { userFacingError } from './user-error';
  * them gracefully.
  */
 
+function fetchInit(init: RequestInit, signal?: AbortSignal): RequestInit {
+  if (!signal) return init;
+  return { ...init, signal };
+}
+
 function requireKey(key: string | undefined, provider: string): string {
   if (!key || !key.trim()) throw new Error(`No API key set for ${provider}. Add it in Settings.`);
   return key.trim();
@@ -58,12 +63,11 @@ async function callOpenAI(model: ModelDef, prompt: string, settings: GenSettings
       size: dalleSize(settings.resolution as ImageResolution | undefined, settings.aspectRatio),
       response_format: 'url',
     };
-    const res = await fetch('https://api.openai.com/v1/images/generations', {
+    const res = await fetch('https://api.openai.com/v1/images/generations', fetchInit({
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal,
-    });
+    }, signal));
     await checkOk(res, 'OpenAI');
     const json = await res.json();
     const url = json?.data?.[0]?.url;
@@ -79,24 +83,22 @@ async function callStability(_model: ModelDef, prompt: string, settings: GenSett
   form.append('prompt', prompt);
   form.append('output_format', 'png');
   form.append('aspect_ratio', stabilityAspect(settings.aspectRatio));
-  const res = await fetch('https://api.stability.ai/v2beta/stable-image/generate/core', {
+  const res = await fetch('https://api.stability.ai/v2beta/stable-image/generate/core', fetchInit({
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, Accept: 'image/*' },
     body: form,
-    signal,
-  });
+  }, signal));
   await checkOk(res, 'Stability AI');
   return blobToUrl(res);
 }
 
 // ---- Flux via fal.ai ----
 async function callFlux(_model: ModelDef, prompt: string, _settings: GenSettings, key: string, signal?: AbortSignal): Promise<string> {
-  const res = await fetch('https://fal.run/fal-ai/flux/dev', {
+  const res = await fetch('https://fal.run/fal-ai/flux/dev', fetchInit({
     method: 'POST',
     headers: { Authorization: `Key ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt, num_images: 1 }),
-    signal,
-  });
+  }, signal));
   await checkOk(res, 'Flux (fal)');
   const json = await res.json();
   if (Array.isArray(json?.images) && json.images[0]?.url) return json.images[0].url;
@@ -113,12 +115,11 @@ async function callGoogle(_model: ModelDef, prompt: string, settings: GenSetting
     instances: [{ prompt }],
     parameters: { sampleCount: 1, aspectRatio: aspect },
   };
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(key)}`, {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(key)}`, fetchInit({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal,
-  });
+  }, signal));
   await checkOk(res, 'Google Imagen');
   const json = await res.json();
   const b64 = json?.predictions?.[0]?.bytesBase64Encoded;

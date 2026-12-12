@@ -6,14 +6,17 @@ function safeSegment(segment: string): boolean {
 
 /** Routes the Next server may forward. Anything else, including traversal, is rejected. */
 export function proxyAllowed(method: "GET" | "POST", segments: string[]): boolean {
-  if (!segments.length || segments.some((segment) => !safeSegment(segment))) return false;
-  if (method === "GET" && segments.length === 1 && GET_EXACT.has(segments[0])) return true;
-  if (method === "POST" && segments.length === 1 && segments[0] === "generate") return true;
+  const first = segments[0];
+  const second = segments[1];
+  if (!segments.length || !first || segments.some((segment) => !safeSegment(segment))) return false;
+  if (method === "GET" && segments.length === 1 && GET_EXACT.has(first)) return true;
+  if (method === "POST" && segments.length === 1 && first === "generate") return true;
   if (
     method === "GET" &&
     segments.length === 2 &&
-    segments[0] === "output" &&
-    /^[A-Za-z0-9._-]{1,200}$/.test(segments[1])
+    first === "output" &&
+    second !== undefined &&
+    /^[A-Za-z0-9._-]{1,200}$/.test(second)
   ) {
     return true;
   }
