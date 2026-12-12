@@ -8,6 +8,15 @@ export interface ModelDef {
   description: string;
   accent: string;
   apiKeyId: string;
+  /** False when this build has no verified provider call. The UI must say so. */
+  available: boolean;
+}
+
+export interface ImageAdjustments {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  zoom: number;
 }
 
 export type GenStatus = 'queued' | 'running' | 'done' | 'error';
@@ -43,6 +52,7 @@ export interface GenItem {
   batchId?: string;
   batchIndex?: number;
   batchTotal?: number;
+  adjustments?: ImageAdjustments;
 }
 
 export interface Settings {

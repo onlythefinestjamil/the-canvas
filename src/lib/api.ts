@@ -25,11 +25,21 @@ async function checkOk(res: Response, provider: string): Promise<void> {
   }
 }
 
-function sizeFor(res: ImageResolution | undefined, aspect: string | undefined): string {
-  const r = res || '1024';
-  if (aspect === '16:9') return r === '512' ? '768x512' : r === '2048' ? '1792x1024' : '1024x1024';
-  if (aspect === '9:16') return r === '512' ? '512x768' : r === '2048' ? '1024x1792' : '1024x1024';
-  return `${r}x${r}`;
+/** DALL·E 3 accepts only 1024x1024, 1792x1024, and 1024x1792. */
+export function dalleSize(_res: ImageResolution | undefined, aspect: string | undefined): string {
+  if (aspect === '16:9' || aspect === '4:3') return '1792x1024';
+  if (aspect === '9:16' || aspect === '3:4') return '1024x1792';
+  return '1024x1024';
+}
+
+const STABILITY_ASPECTS = new Set(['16:9', '1:1', '21:9', '2:3', '3:2', '4:5', '5:4', '9:16', '9:21']);
+
+/** Stability core expects a colon aspect ratio from its published set. */
+export function stabilityAspect(aspect: string | undefined): string {
+  if (aspect === '4:3') return '3:2';
+  if (aspect === '3:4') return '2:3';
+  if (aspect && STABILITY_ASPECTS.has(aspect)) return aspect;
+  return '1:1';
 }
 
 async function blobToUrl(res: Response): Promise<string> {
@@ -44,7 +54,7 @@ async function callOpenAI(model: ModelDef, prompt: string, settings: GenSettings
       model: 'dall-e-3',
       prompt,
       n: 1,
-      size: sizeFor(settings.resolution as ImageResolution | undefined, settings.aspectRatio),
+      size: dalleSize(settings.resolution as ImageResolution | undefined, settings.aspectRatio),
       response_format: 'url',
     };
     const res = await fetch('https://api.openai.com/v1/images/generations', {
@@ -59,18 +69,7 @@ async function callOpenAI(model: ModelDef, prompt: string, settings: GenSettings
     if (!url) throw new Error('OpenAI returned no image URL.');
     return url;
   }
-  // Video (Sora) — OpenAI video API is not generally available; attempt and surface error.
-  const res = await fetch('https://api.openai.com/v1/videos/generations', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'sora-1', prompt }),
-    signal,
-  });
-  await checkOk(res, 'OpenAI Sora');
-  const json = await res.json().catch(() => ({}));
-  const url = json?.data?.[0]?.url || json?.url || json?.video_url;
-  if (!url) throw new Error('Sora API did not return a video URL (may not be enabled for this key).');
-  return url;
+  throw new Error(`${model.name} is not wired in this build. No request was sent.`);
 }
 
 // ---- Stability AI (SD3) ----
@@ -78,8 +77,8 @@ async function callStability(_model: ModelDef, prompt: string, settings: GenSett
   const form = new FormData();
   form.append('prompt', prompt);
   form.append('output_format', 'png');
-  form.append('aspect_ratio', (settings.aspectRatio || '1:1').replace(':', '-'));
-  const res = await fetch('https://api.stability.ai/v2/stable-image/core', {
+  form.append('aspect_ratio', stabilityAspect(settings.aspectRatio));
+  const res = await fetch('https://api.stability.ai/v2beta/stable-image/generate/core', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, Accept: 'image/*' },
     body: form,
@@ -91,7 +90,7 @@ async function callStability(_model: ModelDef, prompt: string, settings: GenSett
 
 // ---- Flux via fal.ai ----
 async function callFlux(_model: ModelDef, prompt: string, _settings: GenSettings, key: string, signal?: AbortSignal): Promise<string> {
-  const res = await fetch('https://fal.run/fal-ai/flux', {
+  const res = await fetch('https://fal.run/fal-ai/flux/dev', {
     method: 'POST',
     headers: { Authorization: `Key ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt, num_images: 1 }),
@@ -101,41 +100,19 @@ async function callFlux(_model: ModelDef, prompt: string, _settings: GenSettings
   const json = await res.json();
   if (Array.isArray(json?.images) && json.images[0]?.url) return json.images[0].url;
   if (json?.image?.url) return json.image.url;
-  if (json?.request_id) {
-    const id = json.request_id as string;
-    let status = 'IN_QUEUE';
-    for (let i = 0; i < 60; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
-      if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
-      const s = await fetch(`https://fal.run/fal-ai/flux/requests/${id}/status`, {
-        headers: { Authorization: `Key ${key}` },
-        signal,
-      });
-      const sj = await s.json().catch(() => ({}));
-      status = sj?.status || status;
-      if (status === 'COMPLETED') break;
-      if (status === 'FAILED') throw new Error('Flux generation failed.');
-    }
-    const g = await fetch(`https://fal.run/fal-ai/flux/requests/${id}/get`, {
-      headers: { Authorization: `Key ${key}` },
-      signal,
-    });
-    const gj = await g.json().catch(() => ({}));
-    const url = gj?.images?.[0]?.url || gj?.image?.url;
-    if (!url) throw new Error('Flux returned no image.');
-    return url;
-  }
-  throw new Error('Flux (fal) returned an unexpected response.');
+  throw new Error('Flux (fal) returned no image URL.');
 }
 
 // ---- Google Imagen 3 ----
 async function callGoogle(_model: ModelDef, prompt: string, settings: GenSettings, key: string, signal?: AbortSignal): Promise<string> {
+  const aspect = settings.aspectRatio === '16:9' || settings.aspectRatio === '9:16' || settings.aspectRatio === '4:3' || settings.aspectRatio === '3:4'
+    ? settings.aspectRatio
+    : '1:1';
   const body = {
-    prompt: { 0: { prompt } },
-    sampleCount: 1,
-    aspectRatio: settings.aspectRatio || '1:1',
+    instances: [{ prompt }],
+    parameters: { sampleCount: 1, aspectRatio: aspect },
   };
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1/models/imagen-3:generateImage?key=${encodeURIComponent(key)}`, {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(key)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -143,60 +120,9 @@ async function callGoogle(_model: ModelDef, prompt: string, settings: GenSetting
   });
   await checkOk(res, 'Google Imagen');
   const json = await res.json();
-  const b64 = json?.generatedImages?.[0]?.image?.bytesBase64Encoded;
+  const b64 = json?.predictions?.[0]?.bytesBase64Encoded;
   if (!b64) throw new Error('Imagen 3 returned no image.');
   return `data:image/png;base64,${b64}`;
-}
-
-// ---- Runway (Gen-3 + Seedance) ----
-async function callRunway(model: ModelDef, prompt: string, settings: GenSettings, key: string, signal?: AbortSignal): Promise<string> {
-  const body = {
-    model: model.id === 'seedance' ? 'seedance' : 'gen3',
-    prompt,
-    duration: settings.duration || 5,
-    resolution: settings.resolution || '720p',
-  };
-  const res = await fetch('https://api.runwayml.com/v1/generate', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Runway-API-Key': key },
-    body: JSON.stringify(body),
-    signal,
-  });
-  await checkOk(res, 'Runway');
-  const json = await res.json().catch(() => ({}));
-  const url = json?.output?.[0] || json?.video_url || json?.url || json?.data?.[0]?.url;
-  if (!url) throw new Error('Runway returned no video URL.');
-  return url as string;
-}
-
-// ---- Pika ----
-async function callPika(_model: ModelDef, prompt: string, settings: GenSettings, key: string, signal?: AbortSignal): Promise<string> {
-  const res = await fetch('https://api.pika.art/v1/generate', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ promptText: prompt, aspectRatio: settings.aspectRatio || '1:1', duration: settings.duration || 5 }),
-    signal,
-  });
-  await checkOk(res, 'Pika');
-  const json = await res.json().catch(() => ({}));
-  const url = json?.data?.[0]?.url || json?.video_url || json?.url;
-  if (!url) throw new Error('Pika returned no video URL.');
-  return url as string;
-}
-
-// ---- MiniMax ----
-async function callMiniMax(_model: ModelDef, prompt: string, settings: GenSettings, key: string, signal?: AbortSignal): Promise<string> {
-  const res = await fetch('https://api.minimax.io/v1/generate', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'video', prompt, duration: settings.duration || 5, resolution: settings.resolution || '720p' }),
-    signal,
-  });
-  await checkOk(res, 'MiniMax');
-  const json = await res.json().catch(() => ({}));
-  const url = json?.data?.[0]?.url || json?.video_url || json?.file_link || json?.url;
-  if (!url) throw new Error('MiniMax returned no video URL.');
-  return url as string;
 }
 
 const DISPATCH: Record<string, (m: ModelDef, p: string, s: GenSettings, k: string, sig?: AbortSignal) => Promise<string>> = {
@@ -204,9 +130,6 @@ const DISPATCH: Record<string, (m: ModelDef, p: string, s: GenSettings, k: strin
   stability: callStability,
   blackforest: callFlux,
   google: callGoogle,
-  runway: callRunway,
-  pika: callPika,
-  minimax: callMiniMax,
 };
 
 export async function generate(
@@ -216,9 +139,12 @@ export async function generate(
   apiKeys: Record<string, string>,
   signal?: AbortSignal
 ): Promise<{ url: string }> {
+  if (!model.available) {
+    throw new Error(`${model.name} is not wired in this build. No request was sent.`);
+  }
   const key = requireKey(apiKeys[model.apiKeyId], model.provider);
   const fn = DISPATCH[model.apiKeyId];
-  if (!fn) throw new Error(`Provider "${model.provider}" is not yet wired for direct generation.`);
+  if (!fn) throw new Error(`${model.name} is not wired in this build. No request was sent.`);
   const url = await fn(model, prompt, settings, key, signal);
   return { url };
 }

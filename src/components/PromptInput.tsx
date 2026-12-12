@@ -36,6 +36,7 @@ export default function PromptInput({
   };
 
   const noCredits = creditsLeft <= 0;
+  const unwired = !model.available;
   const batch = genSettings.batchCount || 1;
 
   return (
@@ -92,12 +93,18 @@ export default function PromptInput({
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.8rem' }}>
         <span style={{ fontSize: '0.66rem', color: 'var(--text-dim)' }}>
-          {noCredits ? 'No credits left this month' : prompt.trim() ? `${prompt.trim().length} chars · ⌘⏎ to generate` : '⌘/Ctrl + Enter to generate'}
+          {unwired
+            ? `${model.name} is not wired. No request will be sent.`
+            : noCredits
+              ? 'No credits left this month'
+              : prompt.trim()
+                ? `${prompt.trim().length} chars · ⌘⏎ to generate`
+                : '⌘/Ctrl + Enter to generate'}
         </span>
         <button
           className="btn"
-          onClick={() => prompt.trim() && onGenerate(prompt.trim(), genSettings)}
-          disabled={!prompt.trim() || isGenerating || noCredits}
+          onClick={() => prompt.trim() && !unwired && onGenerate(prompt.trim(), genSettings)}
+          disabled={!prompt.trim() || isGenerating || noCredits || unwired}
         >
           {isGenerating ? (
             <>

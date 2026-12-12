@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Download, Film, ImageIcon, Loader2, AlertTriangle } from 'lucide-react';
-import type { GenItem } from '../types';
+import { Film, ImageIcon, Loader2, AlertTriangle } from 'lucide-react';
+import type { GenItem, ImageAdjustments } from '../types';
 import ImageEditor from './ImageEditor';
 
 interface Props {
   items: GenItem[];
+  onUpdateItem: (id: string, patch: Partial<GenItem>) => void;
 }
 
-export default function Gallery({ items }: Props) {
+export default function Gallery({ items, onUpdateItem }: Props) {
   const [active, setActive] = useState<GenItem | null>(null);
 
   if (items.length === 0) {
@@ -93,7 +94,16 @@ export default function Gallery({ items }: Props) {
         ))}
       </div>
 
-      {active && <ImageEditor item={active} onClose={() => setActive(null)} />}
+      {active && (
+        <ImageEditor
+          item={active}
+          onClose={() => setActive(null)}
+          onAdjust={(adjustments: ImageAdjustments) => {
+            onUpdateItem(active.id, { adjustments });
+            setActive((prev) => (prev ? { ...prev, adjustments } : prev));
+          }}
+        />
+      )}
     </>
   );
 }

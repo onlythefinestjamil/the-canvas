@@ -234,7 +234,10 @@ export default function App() {
             <h2 style={{ fontSize: '0.8rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-dim)' }}>Gallery</h2>
             <span style={{ fontSize: '0.68rem', color: 'var(--text-dim)' }}>· {items.length} items</span>
           </div>
-          <Gallery items={items} />
+          <Gallery
+            items={items}
+            onUpdateItem={(id, patch) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)))}
+          />
         </main>
       </div>
 

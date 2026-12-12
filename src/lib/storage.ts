@@ -3,12 +3,28 @@ import type { GenItem, Settings } from '../types';
 const GALLERY_KEY = 'canvas.gallery.v1';
 const SETTINGS_KEY = 'canvas.settings.v1';
 
+/** blob: URLs die when the document reloads. Mark them instead of showing a broken image as a result. */
+export function reviveGalleryItem(item: GenItem): GenItem {
+  const url = item.resultUrl || '';
+  const thumb = item.thumbnailUrl || '';
+  if (url.startsWith('blob:') || thumb.startsWith('blob:')) {
+    return {
+      ...item,
+      resultUrl: undefined,
+      thumbnailUrl: undefined,
+      status: 'error',
+      error: 'Preview expired after reload. Save the file before closing the app.',
+    };
+  }
+  return item;
+}
+
 export function loadGallery(): GenItem[] {
   try {
     const raw = localStorage.getItem(GALLERY_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.map(reviveGalleryItem) : [];
   } catch {
     return [];
   }
@@ -22,10 +38,20 @@ export function saveGallery(items: GenItem[]): void {
   }
 }
 
-// Keys baked at build time (.env VITE_*) — used as DEFAULTS so generation
-// works out of the box. Anything the user saves in Settings overrides these.
-const BUNDLED_KEYS: Record<string, string> = (
-  [
+function filledKeys(keys: Record<string, string> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!keys) return out;
+  for (const [id, val] of Object.entries(keys)) {
+    if (typeof val === 'string' && val.trim()) out[id] = val.trim();
+  }
+  return out;
+}
+
+// Dev-only defaults. Vite drops this branch from production builds, so a
+// store build does not inline VITE_* provider secrets into the client bundle.
+function bundledKeys(): Record<string, string> {
+  if (!import.meta.env.DEV) return {};
+  const pairs: [string, string | undefined][] = [
     ['openai', import.meta.env.VITE_OPENAI_API_KEY],
     ['stability', import.meta.env.VITE_STABILITY_API_KEY],
     ['blackforest', import.meta.env.VITE_FAL_API_KEY],
@@ -33,22 +59,19 @@ const BUNDLED_KEYS: Record<string, string> = (
     ['runway', import.meta.env.VITE_RUNWAY_API_KEY],
     ['minimax', import.meta.env.VITE_MINIMAX_API_KEY],
     ['cloudflare', import.meta.env.VITE_CLOUDFLARE_API_KEY],
-  ] as [string, string | undefined][]
-).reduce<Record<string, string>>((acc, [id, val]) => {
-  if (val && val.trim()) acc[id] = val.trim();
-  return acc;
-}, {});
+  ];
+  return filledKeys(Object.fromEntries(pairs.filter(([, val]) => !!val)) as Record<string, string>);
+}
 
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { apiKeys: { ...BUNDLED_KEYS }, theme: 'dark' };
+    if (!raw) return { apiKeys: { ...bundledKeys() }, theme: 'dark' };
     const stored = JSON.parse(raw) as Settings;
-    // seed any missing keys from the bundled defaults
-    const merged: Record<string, string> = { ...BUNDLED_KEYS, ...(stored.apiKeys || {}) };
+    const merged: Record<string, string> = { ...bundledKeys(), ...filledKeys(stored.apiKeys) };
     return { ...stored, apiKeys: merged };
   } catch {
-    return { apiKeys: { ...BUNDLED_KEYS }, theme: 'dark' };
+    return { apiKeys: { ...bundledKeys() }, theme: 'dark' };
   }
 }
 

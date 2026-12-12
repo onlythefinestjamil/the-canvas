@@ -84,7 +84,14 @@ export default function ModelSelector({ value, onChange }: Props) {
                 >
                   <span style={{ width: 7, height: 7, borderRadius: '50%', background: m.accent, flexShrink: 0 }} />
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '0.8rem', fontWeight: 600 }}>{m.name}</div>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                      {m.name}
+                      {!m.available && (
+                        <span style={{ marginLeft: 6, fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#fbbf24' }}>
+                          Not wired
+                        </span>
+                      )}
+                    </div>
                     <div style={{ fontSize: '0.66rem', color: 'var(--text-dim)' }}>{m.description}</div>
                   </div>
                 </button>

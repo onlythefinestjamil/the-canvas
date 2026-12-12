@@ -1,31 +1,38 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
 import { Download, Copy, Crop, X } from 'lucide-react';
 import VideoPlayer from './VideoPlayer';
-import type { GenItem } from '../types';
+import type { GenItem, ImageAdjustments } from '../types';
 import { downloadItem, copyImageToClipboard } from '../lib/download';
 
 interface Props {
   item: GenItem;
   onClose: () => void;
+  onAdjust: (adjustments: ImageAdjustments) => void;
 }
 
-export default function ImageEditor({ item, onClose }: Props) {
-  const [brightness, setBrightness] = useState(100);
-  const [contrast, setContrast] = useState(100);
-  const [saturation, setSaturation] = useState(100);
-  const [zoom, setZoom] = useState(100);
+const DEFAULTS: ImageAdjustments = { brightness: 100, contrast: 100, saturation: 100, zoom: 100 };
+
+export default function ImageEditor({ item, onClose, onAdjust }: Props) {
+  const initial = item.adjustments ?? DEFAULTS;
+  const [brightness, setBrightness] = useState(initial.brightness);
+  const [contrast, setContrast] = useState(initial.contrast);
+  const [saturation, setSaturation] = useState(initial.saturation);
+  const [zoom, setZoom] = useState(initial.zoom);
   const [copyMsg, setCopyMsg] = useState('');
   const [dlMsg, setDlMsg] = useState('');
   const isVideo = item.category === 'video';
 
   const filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`;
 
-  const reset = () => {
-    setBrightness(100);
-    setContrast(100);
-    setSaturation(100);
-    setZoom(100);
+  const apply = (next: ImageAdjustments) => {
+    setBrightness(next.brightness);
+    setContrast(next.contrast);
+    setSaturation(next.saturation);
+    setZoom(next.zoom);
+    onAdjust(next);
   };
+
+  const reset = () => apply(DEFAULTS);
 
   const handleCopy = async () => {
     try {
@@ -68,10 +75,10 @@ export default function ImageEditor({ item, onClose }: Props) {
 
         {!isVideo && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.7rem 1.2rem', marginBottom: '0.9rem' }}>
-            <Slider label="Brightness" value={brightness} onChange={setBrightness} />
-            <Slider label="Contrast" value={contrast} onChange={setContrast} />
-            <Slider label="Saturation" value={saturation} onChange={setSaturation} />
-            <Slider label="Zoom" value={zoom} onChange={setZoom} min={50} max={200} />
+            <Slider label="Brightness" value={brightness} onChange={(v) => apply({ brightness: v, contrast, saturation, zoom })} />
+            <Slider label="Contrast" value={contrast} onChange={(v) => apply({ brightness, contrast: v, saturation, zoom })} />
+            <Slider label="Saturation" value={saturation} onChange={(v) => apply({ brightness, contrast, saturation: v, zoom })} />
+            <Slider label="Zoom" value={zoom} onChange={(v) => apply({ brightness, contrast, saturation, zoom: v })} min={50} max={200} />
           </div>
         )}
 
