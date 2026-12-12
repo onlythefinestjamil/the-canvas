@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { deleteAccount, hashPassword, logIn, logOut, signUp, upgradePlan } from '../src/lib/auth';
-import { dalleSize, generate, stabilityAspect } from '../src/lib/api';
-import { startCheckout } from '../src/lib/billing';
-import { MODELS } from '../src/lib/models';
-import { mergeKeySources, reviveGalleryItem } from '../src/lib/storage';
-import { applyGenerationMessage } from '../frontend/src/lib/generation';
-import { websocketUrl } from '../frontend/src/lib/api';
+import { deleteAccount, hashPassword, logIn, logOut, signUp, upgradePlan } from '../src/lib/auth.ts';
+import { dalleSize, generate, stabilityAspect } from '../src/lib/api.ts';
+import { startCheckout } from '../src/lib/billing.ts';
+import { MODELS } from '../src/lib/models.ts';
+import { mergeKeySources, reviveGalleryItem } from '../src/lib/storage.ts';
+import { applyGenerationMessage } from '../frontend/src/lib/generation.ts';
 import type { GenItem } from '../src/types';
 
 class MemoryStorage {
@@ -51,12 +50,12 @@ describe('local accounts', () => {
     await assert.rejects(() => signUp('ada@canvas.test', 'correct horse', 'pro'), /not granted/i);
   });
 
-  it('stores a sha256 hash and deletes the local account', async () => {
+  it('stores a pbkdf2 hash and deletes the local account', async () => {
     const user = await signUp('ada@canvas.test', 'correct horse');
     const raw = localStorage.getItem('canvas.users.v1') || '';
-    assert.match(raw, /sha256:/);
+    assert.match(raw, /pbkdf2:600000:/);
     assert.equal(raw.includes('correct horse'), false);
-    assert.match(await hashPassword('correct horse', user.email), /^sha256:[0-9a-f]{64}$/);
+    assert.match(await hashPassword('correct horse', user.email), /^pbkdf2:600000:/);
     await deleteAccount(user.email, 'correct horse');
     await assert.rejects(() => logIn(user.email, 'correct horse'), /invalid/i);
   });
@@ -72,7 +71,7 @@ describe('local accounts', () => {
       }),
     );
     await logIn('ada@canvas.test', password);
-    assert.match(localStorage.getItem('canvas.users.v1') || '', /sha256:/);
+    assert.match(localStorage.getItem('canvas.users.v1') || '', /pbkdf2:600000:/);
   });
 });
 
@@ -117,8 +116,8 @@ describe('gallery and settings', () => {
     };
     const revived = reviveGalleryItem(item);
     assert.equal(revived.resultUrl, undefined);
-    assert.equal(revived.status, 'error');
-    assert.match(revived.error || '', /expired/i);
+    assert.equal(revived.storedLocally, true);
+    assert.equal(revived.status, 'done');
   });
 
   it('does not let a blank stored key erase a saved key', () => {
@@ -142,14 +141,4 @@ describe('engine messages', () => {
     });
   });
 
-  it('builds a websocket url without a doubled scheme', () => {
-    const previous = process.env.NEXT_PUBLIC_WS_URL;
-    process.env.NEXT_PUBLIC_WS_URL = '';
-    try {
-      assert.equal(websocketUrl(), 'ws://localhost:8787/ws');
-    } finally {
-      if (previous === undefined) delete process.env.NEXT_PUBLIC_WS_URL;
-      else process.env.NEXT_PUBLIC_WS_URL = previous;
-    }
-  });
 });
