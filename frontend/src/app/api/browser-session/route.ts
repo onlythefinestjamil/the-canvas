@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { clientAddress, generationLimiter } from "@/lib/rate-limit";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, mintSessionTicket } from "@/lib/session-ticket";
+import { studioOriginAllowed } from "@/lib/studio-origin";
 
 export const runtime = "nodejs";
 
@@ -10,6 +11,9 @@ export async function POST(request: NextRequest) {
   const secret = (process.env.CANVAS_API_TOKEN || "").trim();
   if (!secret) {
     return NextResponse.json({ error: "The studio server is not configured." }, { status: 503 });
+  }
+  if (!studioOriginAllowed(request.headers.get("origin"), request.nextUrl.host)) {
+    return NextResponse.json({ error: "Sign in from the studio page." }, { status: 403 });
   }
   if (!generationLimiter.allow(`session:${clientAddress(request.headers)}`)) {
     return NextResponse.json({ error: "Too many sign-in attempts. Wait a minute and try again." }, { status: 429 });
