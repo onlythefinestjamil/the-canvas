@@ -26,7 +26,9 @@ from rich.console import Console
 
 from the_canvas.auth_token import TICKET_TTL_S, expected_token, mint_ticket, token_ok
 from the_canvas.credit_tracker import public_credit_entry
+from the_canvas.http_guard import MAX_BODY_BYTES, generation_error, log_event, public_error
 from the_canvas.messages import progress_envelope
+from the_canvas.mock_render import mock_enabled
 from the_canvas.rate_limit import SlidingWindow, rate_subject
 
 console = Console()
@@ -116,6 +118,24 @@ class GenerateRequest(BaseModel):
 
 
 # ─── Routes ───
+@app.middleware("http")
+async def limit_request_body(request: Request, call_next):
+    raw_length = request.headers.get("content-length")
+    if raw_length:
+        try:
+            if int(raw_length) > MAX_BODY_BYTES:
+                return JSONResponse({"error": "Request is too large."}, status_code=413)
+        except ValueError:
+            return JSONResponse({"error": "Request is too large."}, status_code=400)
+    return await call_next(request)
+
+
+@app.get("/api/health")
+async def health():
+    """Liveness check. No secrets and no prompt data."""
+    return JSONResponse({"ok": True, "mock": mock_enabled()})
+
+
 @app.get("/")
 async def index():
     html = Path(__file__).parent / "web" / "index.html"
@@ -176,6 +196,9 @@ async def generate_rest(
     subject = rate_subject(_peer(request), request.headers.get("x-canvas-client"))
     if not generation_limiter.allow(f"gen:{subject}"):
         raise _too_many("generation")
+    problem = generation_error(req.description, req.quality, req.voice, req.captions)
+    if problem:
+        return JSONResponse({"error": problem}, status_code=400)
     try:
         p = get_pipeline()
         output = p.create(
@@ -185,9 +208,11 @@ async def generate_rest(
             include_voiceover=req.voiceover,
             caption_style=req.captions,
         )
+        log_event("generate", status="done", transport="http")
         return JSONResponse({"status": "done", "output_path": output})
     except Exception as e:
-        return JSONResponse({"error": str(e)}, status_code=500)
+        log_event("generate", status="error", transport="http")
+        return JSONResponse({"error": public_error(e)}, status_code=500)
 
 
 @app.get("/api/output/{filename}")
@@ -215,7 +240,14 @@ async def websocket_endpoint(ws: WebSocket):
     try:
         while True:
             data = await ws.receive_text()
-            msg = json.loads(data)
+            if len(data) > MAX_BODY_BYTES:
+                await ws.send_json(progress_envelope("error", "That request is too large."))
+                continue
+            try:
+                msg = json.loads(data)
+            except json.JSONDecodeError:
+                await ws.send_json(progress_envelope("error", "The request was not valid JSON."))
+                continue
 
             if msg.get("type") == "generate":
                 if not token_ok(msg.get("token")):
@@ -232,6 +264,15 @@ async def websocket_endpoint(ws: WebSocket):
                         "error",
                         "Too many generation requests. Wait a minute and try again.",
                     ))
+                    continue
+                problem = generation_error(
+                    msg.get("description", ""),
+                    msg.get("quality", "high"),
+                    msg.get("voice", "af_heart"),
+                    msg.get("captions"),
+                )
+                if problem:
+                    await ws.send_json(progress_envelope("error", problem))
                     continue
                 await _run_generation(
                     ws,
@@ -285,9 +326,8 @@ async def _run_generation(ws, description, quality, voice, include_voiceover, ca
             send("done", f"Complete: {output}", {"output_path": output})
 
         except Exception as e:
-            send("error", str(e))
-            console.print(f"[red]Generation error: {e}[/red]")
-            traceback.print_exc()
+            send("error", public_error(e))
+            log_event("generate", status="error", transport="websocket")
 
     thread = threading.Thread(target=run_sync)
     thread.start()

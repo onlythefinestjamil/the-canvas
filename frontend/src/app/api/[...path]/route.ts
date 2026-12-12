@@ -19,7 +19,7 @@ async function proxy(request: NextRequest, context: RouteContext, method: "GET" 
   const { path: segments } = await context.params;
   const path = segments.join("/");
   const query = request.nextUrl.searchParams.toString();
-  const url = `${API_BASE}/${path}${method === "GET" && query ? `?${query}` : ""}`;
+  const url = `${API_BASE}/api/${path}${method === "GET" && query ? `?${query}` : ""}`;
 
   if (method === "POST" && (path === "generate" || path.endsWith("/generate"))) {
     if (!generationLimiter.allow(`gen:${clientAddress(request.headers)}`)) {
@@ -36,6 +36,13 @@ async function proxy(request: NextRequest, context: RouteContext, method: "GET" 
       headers: backendHeaders(request),
       body: method === "POST" ? await request.text() : undefined,
     });
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("json")) {
+      return new NextResponse(res.body, {
+        status: res.status,
+        headers: { "Content-Type": contentType || "application/octet-stream" },
+      });
+    }
     const data = await res.json();
     return NextResponse.json(data, { status: res.status });
   } catch {

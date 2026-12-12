@@ -8,6 +8,7 @@ Public repo. No live secrets belong in git.
 
 - Image editor Save and Copy bake brightness, contrast, saturation, and zoom into the PNG. The preview filter string and the crop math are covered by `tests/node/adjust.test.mjs`.
 - `CANVAS_MOCK=1` makes `CanvasPipeline.create` write a tiny black MP4 and skip model loading. The prompt is not stored in the file. `tests/test_mock_render.py` covers it. The Python CI job installs PyYAML and Rich so that test can import the pipeline.
+- The engine rejects oversized or invalid generation requests, exposes `GET /api/health` with no secrets, and logs JSON lines that drop prompts and tokens. Errors returned to the client are one short line. The Next proxy now calls `/api/...` on the engine and streams video bytes through.
 
 ## What this branch is
 
