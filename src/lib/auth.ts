@@ -3,6 +3,9 @@ import type { AuthUser, Plan } from '../types';
 const AUTH_KEY = 'canvas.auth.v1';
 const USERS_KEY = 'canvas.users.v1';
 
+/** OWASP PBKDF2-HMAC-SHA256 iteration floor. Local only; this is not a server account. */
+export const PBKDF2_ITERATIONS = 600_000;
+
 interface StoredUser extends AuthUser {
   passwordHash: string;
 }
@@ -17,17 +20,24 @@ function store(): Kv {
   return localStorage;
 }
 
-/**
- * SHA-256 of email + password. This is a local-only hash, not a server account.
- * Legacy demo hashes (`h…`) are accepted once at login and then replaced.
- */
-export async function hashPassword(password: string, email: string): Promise<string> {
-  const data = new TextEncoder().encode(`${email.trim().toLowerCase()}\0${password}`);
-  const buf = await crypto.subtle.digest('SHA-256', data);
-  const hex = Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return `sha256:${hex}`;
+function bytesToB64(bytes: Uint8Array): string {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function b64ToBytes(value: string): Uint8Array {
+  const bin = atob(value);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 function legacyHash(password: string): string {
@@ -36,6 +46,64 @@ function legacyHash(password: string): string {
     h = (Math.imul(31, h) + password.charCodeAt(i)) | 0;
   }
   return `h${h}`;
+}
+
+async function sha256Password(password: string, email: string): Promise<string> {
+  const data = new TextEncoder().encode(`${email.trim().toLowerCase()}\0${password}`);
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  const hex = Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `sha256:${hex}`;
+}
+
+async function derivePbkdf2(
+  password: string,
+  email: string,
+  salt: Uint8Array,
+  iterations: number
+): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(`${email.trim().toLowerCase()}\0${password}`),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations },
+    key,
+    256
+  );
+  return new Uint8Array(bits);
+}
+
+/** Slow password hash. A fresh salt is stored with the digest. */
+export async function hashPassword(password: string, email: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const dk = await derivePbkdf2(password, email, salt, PBKDF2_ITERATIONS);
+  return `pbkdf2:${PBKDF2_ITERATIONS}:${bytesToB64(salt)}:${bytesToB64(dk)}`;
+}
+
+async function pbkdf2Matches(stored: string, password: string, email: string): Promise<boolean> {
+  const parts = stored.split(':');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isFinite(iterations) || iterations < 1) return false;
+  let salt: Uint8Array;
+  try {
+    salt = b64ToBytes(parts[2]);
+  } catch {
+    return false;
+  }
+  const dk = await derivePbkdf2(password, email, salt, iterations);
+  return timingSafeEqual(bytesToB64(dk), parts[3]);
+}
+
+function needsUpgrade(hash: string): boolean {
+  if (!hash.startsWith('pbkdf2:')) return true;
+  const iterations = Number(hash.split(':')[1]);
+  return !Number.isFinite(iterations) || iterations < PBKDF2_ITERATIONS;
 }
 
 export function loadUser(): AuthUser | null {
@@ -81,8 +149,12 @@ function publicUser(user: StoredUser): AuthUser {
 }
 
 async function passwordMatches(user: StoredUser, password: string): Promise<boolean> {
+  if (user.passwordHash.startsWith('pbkdf2:')) {
+    return pbkdf2Matches(user.passwordHash, password, user.email);
+  }
   if (user.passwordHash.startsWith('sha256:')) {
-    return user.passwordHash === (await hashPassword(password, user.email));
+    const next = await sha256Password(password, user.email);
+    return timingSafeEqual(user.passwordHash, next);
   }
   return user.passwordHash === legacyHash(password);
 }
@@ -117,7 +189,7 @@ export async function logIn(email: string, password: string): Promise<AuthUser> 
   const users = readUsers();
   const u = users[email];
   if (!u || !(await passwordMatches(u, password))) throw new Error('Invalid email or password.');
-  if (!u.passwordHash.startsWith('sha256:')) {
+  if (needsUpgrade(u.passwordHash)) {
     u.passwordHash = await hashPassword(password, email);
     users[email] = u;
     writeUsers(users);

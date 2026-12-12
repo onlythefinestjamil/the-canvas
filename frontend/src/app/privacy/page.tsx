@@ -13,7 +13,7 @@ export default function PrivacyPage() {
       <p>The Canvas is a local creative studio. This page describes this build, not a hosted account system.</p>
       <h2 className="text-lg font-semibold pt-2">Stored on this machine</h2>
       <p>
-        Prompts, gallery items, image adjustments, provider API keys, and a local demo account (email and a SHA-256 password hash) stay in this app&apos;s storage. There is no Canvas account server in this build.
+        Prompts, gallery items, image adjustments, provider API keys, and a local demo account (email and a PBKDF2 password hash) stay in this app&apos;s storage. There is no Canvas account server in this build.
       </p>
       <h2 className="text-lg font-semibold pt-2">Sent off the machine</h2>
       <p>
