@@ -61,22 +61,6 @@ function filledKeys(keys: Record<string, string> | undefined): Record<string, st
   return out;
 }
 
-// Dev-only defaults. Vite drops this branch from production builds, so a
-// store build does not inline VITE_* provider secrets into the client bundle.
-function bundledKeys(): Record<string, string> {
-  if (!import.meta.env.DEV) return {};
-  const pairs: [string, string | undefined][] = [
-    ['openai', import.meta.env.VITE_OPENAI_API_KEY],
-    ['stability', import.meta.env.VITE_STABILITY_API_KEY],
-    ['blackforest', import.meta.env.VITE_FAL_API_KEY],
-    ['google', import.meta.env.VITE_GOOGLE_API_KEY],
-    ['runway', import.meta.env.VITE_RUNWAY_API_KEY],
-    ['minimax', import.meta.env.VITE_MINIMAX_API_KEY],
-    ['cloudflare', import.meta.env.VITE_CLOUDFLARE_API_KEY],
-  ];
-  return filledKeys(Object.fromEntries(pairs.filter(([, val]) => !!val)) as Record<string, string>);
-}
-
 function readStoredSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -89,13 +73,13 @@ function readStoredSettings(): Settings {
 }
 
 export function loadSettings(): Settings {
-  const stored = readStoredSettings();
-  return { ...stored, apiKeys: mergeKeySources(bundledKeys(), stored.apiKeys) };
+  return withoutKeys(readStoredSettings());
 }
 
+/** Persists theme and other settings. Provider keys are never written here. */
 export function saveSettings(s: Settings): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(withoutKeys(s)));
   } catch {
     /* ignore */
   }
@@ -106,34 +90,39 @@ function withoutKeys(s: Settings): Settings {
 }
 
 /**
- * In Electron, provider keys live in the OS-encrypted safeStorage file.
- * Plaintext copies already in localStorage are moved there and then removed.
+ * Provider keys live in the OS-encrypted safeStorage file, reached over IPC.
+ * Plaintext copies already in localStorage are copied there and then removed.
+ * There is no VITE_* key path. If encryption is unavailable, keys are not kept on disk.
  */
 export async function loadSettingsSecure(): Promise<Settings> {
   const stored = readStoredSettings();
+  const legacy = filledKeys(stored.apiKeys);
   const api = typeof window !== 'undefined' ? window.canvasAPI : undefined;
   if (!api?.loadProviderKeys || !api.saveProviderKeys) {
-    return { ...stored, apiKeys: mergeKeySources(bundledKeys(), stored.apiKeys) };
+    saveSettings(stored);
+    return withoutKeys(stored);
   }
   const result = await api.loadProviderKeys();
-  if (!result.ok) return { ...stored, apiKeys: mergeKeySources(bundledKeys(), {}) };
-  const legacy = filledKeys(stored.apiKeys);
-  if (Object.keys(legacy).length) {
-    const migrated = mergeKeySources(result.keys || {}, legacy);
-    await api.saveProviderKeys(migrated);
-    saveSettings(withoutKeys(stored));
-    return { ...stored, apiKeys: mergeKeySources(bundledKeys(), migrated) };
+  if (!result.ok) {
+    saveSettings(stored);
+    return withoutKeys(stored);
   }
-  return { ...stored, apiKeys: mergeKeySources(bundledKeys(), result.keys || {}) };
+  const migrated = mergeKeySources(result.keys || {}, legacy);
+  if (Object.keys(legacy).length) {
+    const saved = await api.saveProviderKeys(migrated);
+    if (!saved.ok) return { ...stored, apiKeys: migrated };
+  }
+  saveSettings(stored);
+  return { ...stored, apiKeys: migrated };
 }
 
 export async function saveSettingsSecure(s: Settings): Promise<void> {
   const api = typeof window !== 'undefined' ? window.canvasAPI : undefined;
-  if (api?.saveProviderKeys) {
-    const saved = await api.saveProviderKeys(s.apiKeys);
-    if (!saved.ok) throw new Error('Provider keys could not be encrypted on this machine.');
-    saveSettings(withoutKeys(s));
-    return;
+  if (!api?.saveProviderKeys) {
+    saveSettings(s);
+    throw new Error('Provider keys could not be encrypted on this machine.');
   }
+  const saved = await api.saveProviderKeys(s.apiKeys);
   saveSettings(s);
+  if (!saved.ok) throw new Error('Provider keys could not be encrypted on this machine.');
 }

@@ -16,7 +16,7 @@ export default function PrivacyPage() {
 
       <h2 className="text-lg font-semibold pt-2">Stored on this machine</h2>
       <p>
-        Prompts, gallery images and video, image-editor adjustments, provider API keys, and a local demo account stay in this app&apos;s storage. Passwords are hashed with PBKDF2 (SHA-256, 600,000 iterations, and a per-account salt) and never leave the device as a password. There is no Canvas account server in this build.
+        Prompts, gallery images and video, image-editor adjustments, and a local demo account stay on this machine. Desktop provider API keys are encrypted with the operating system and are not stored in localStorage or compiled in from environment variables. Passwords are hashed with PBKDF2 (SHA-256, 600,000 iterations, and a per-account salt) and never leave the device as a password. There is no Canvas account server in this build.
       </p>
       <p>
         When a provider returns a file the app can read, a copy is kept in this browser&apos;s IndexedDB so the gallery can open after the provider link expires.
