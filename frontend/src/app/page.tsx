@@ -8,6 +8,7 @@ import {
   type GenerationRequest,
 } from "@/lib/api";
 import { applyGenerationMessage } from "@/lib/generation";
+import { userFacingError } from "@/lib/user-error";
 import { GeneratePanel } from "@/components/GeneratePanel";
 import { PreviewPanel } from "@/components/PreviewPanel";
 import { CreditDashboard } from "@/components/CreditDashboard";
@@ -72,7 +73,7 @@ export default function HomePage() {
         });
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = userFacingError(err instanceof Error ? err.message : "Generation failed.");
       setProgress({ status: "error", message, error: message });
     } finally {
       setGenerating(false);

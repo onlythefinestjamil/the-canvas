@@ -1,4 +1,5 @@
 import type { ModelDef, GenSettings, ImageResolution } from '../types';
+import { userFacingError } from './user-error';
 
 /**
  * Real API dispatch layer. Each provider is called with the user's key
@@ -16,12 +17,12 @@ async function checkOk(res: Response, provider: string): Promise<void> {
   if (!res.ok) {
     let detail = '';
     try {
-      const t = await res.text();
-      detail = t.slice(0, 240);
+      const safe = userFacingError((await res.text()).slice(0, 500));
+      detail = safe === 'Something went wrong. Try again.' ? '' : safe;
     } catch {
       /* ignore */
     }
-    throw new Error(`${provider} request failed (${res.status} ${res.statusText}). ${detail}`);
+    throw new Error(detail ? `${provider} request failed (${res.status}). ${detail}` : `${provider} request failed (${res.status}).`);
   }
 }
 

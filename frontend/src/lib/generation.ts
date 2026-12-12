@@ -1,3 +1,5 @@
+import { userFacingError } from "./user-error";
+
 export interface GenerationMessage {
   type?: string;
   status?: string;
@@ -30,7 +32,7 @@ export type AppliedMessage =
 export function applyGenerationMessage(msg: GenerationMessage): AppliedMessage {
   const failed = msg.type === "error" || msg.status === "error";
   if (failed) {
-    return { kind: "error", message: msg.message || "Generation failed" };
+    return { kind: "error", message: userFacingError(msg.message || "Generation failed.") };
   }
   if (msg.type === "done" || msg.status === "done") {
     return { kind: "done", outputPath: msg.output_path || null };

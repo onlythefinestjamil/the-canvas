@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Film, ImageIcon, Loader2, AlertTriangle } from 'lucide-react';
 import type { GenItem, ImageAdjustments } from '../types';
+import { userFacingError } from '../lib/user-error';
 import ImageEditor from './ImageEditor';
 
 interface Props {
@@ -55,9 +56,9 @@ export default function Gallery({ items, onUpdateItem }: Props) {
               </div>
             )}
             {item.status === 'error' && (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '0.4rem', color: '#f87171', padding: '0.5rem', textAlign: 'center' }} title={item.error}>
+              <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '0.4rem', color: '#f87171', padding: '0.5rem', textAlign: 'center' }}>
                 <AlertTriangle size={20} />
-                <span style={{ fontSize: '0.6rem' }}>{(item.error || 'Failed').slice(0, 40)}</span>
+                <span style={{ fontSize: '0.6rem' }}>{userFacingError(item.error || 'The generation failed.').slice(0, 80)}</span>
               </div>
             )}
 

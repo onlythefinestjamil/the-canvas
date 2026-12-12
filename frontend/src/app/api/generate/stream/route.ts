@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   const token = (process.env.CANVAS_API_TOKEN || "").trim();
   if (!token) {
     return NextResponse.json(
-      { error: "CANVAS_API_TOKEN is not set on the Next server. Generation was not started." },
+      { error: "The studio server is not configured. Generation was not started." },
       { status: 503 }
     );
   }
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
       try {
         ws = new WebSocket(engineWsUrl());
       } catch (err) {
-        send({ type: "error", status: "error", message: err instanceof Error ? err.message : "Could not open the engine socket." });
+        send({ type: "error", status: "error", message: "Could not open the engine socket." });
         close();
         return;
       }
