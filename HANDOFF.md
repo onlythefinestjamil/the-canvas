@@ -2,6 +2,8 @@
 
 Updated 2026-12-12 on `fix/launch-2027` after batch 3. Draft PR only: https://github.com/onlythefinestjamil/the-canvas/pull/2. Do not merge. Do not open a second PR. Do not touch PR #1 or `feat/photoshop-editor` / `feat/video-editor`.
 
+Batch 5 stopped at `cca586c` during English-only Next i18n (catalog plus generate, header, and sign-in). Still open: the rest of the Next strings, and the final handoff refresh that links `docs/decisions/product-path.md` and `docs/decisions/accounts-and-billing.md`.
+
 Public repo. No live secrets belong in git. Checkout still fails closed. No Stripe keys were added.
 
 ## Current state
