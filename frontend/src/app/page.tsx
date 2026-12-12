@@ -1,6 +1,7 @@
 "use client";
 
 import { useCanvasStore } from "@/store/canvas";
+import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import {
   fetchCredits,
@@ -11,9 +12,13 @@ import { applyGenerationMessage } from "@/lib/generation";
 import { userFacingError } from "@/lib/user-error";
 import { GeneratePanel } from "@/components/GeneratePanel";
 import { PreviewPanel } from "@/components/PreviewPanel";
-import { CreditDashboard } from "@/components/CreditDashboard";
 import { Header } from "@/components/Header";
 import { LocalGate } from "@/components/LocalGate";
+
+const CreditDashboard = dynamic(
+  () => import("@/components/CreditDashboard").then((mod) => mod.CreditDashboard),
+  { loading: () => <p className="mt-8 text-sm text-muted" role="status">Loading history…</p> },
+);
 
 export default function HomePage() {
   const {
