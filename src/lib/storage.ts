@@ -38,6 +38,13 @@ export function saveGallery(items: GenItem[]): void {
   }
 }
 
+export function mergeKeySources(
+  bundled: Record<string, string>,
+  stored: Record<string, string> | undefined,
+): Record<string, string> {
+  return { ...filledKeys(bundled), ...filledKeys(stored) };
+}
+
 function filledKeys(keys: Record<string, string> | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   if (!keys) return out;
@@ -68,7 +75,7 @@ export function loadSettings(): Settings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { apiKeys: { ...bundledKeys() }, theme: 'dark' };
     const stored = JSON.parse(raw) as Settings;
-    const merged: Record<string, string> = { ...bundledKeys(), ...filledKeys(stored.apiKeys) };
+    const merged = mergeKeySources(bundledKeys(), stored.apiKeys);
     return { ...stored, apiKeys: merged };
   } catch {
     return { apiKeys: { ...bundledKeys() }, theme: 'dark' };

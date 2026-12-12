@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { Sparkles, Loader2, CheckCircle2, AlertCircle, Film } from "lucide-react";
 
 export function PreviewPanel() {
-  const { progress, outputUrl, isGenerating } = useCanvasStore();
+  const { progress, outputUrl } = useCanvasStore();
 
   // Idle state
   if (progress.status === "idle" && !outputUrl) {

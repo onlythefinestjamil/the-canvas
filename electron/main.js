@@ -39,7 +39,7 @@ app.on('window-all-closed', () => {
 });
 
 // IPC for saving files (legacy string path)
-ipcMain.handle('save-file', async (event, { defaultName, data, extension }) => {
+ipcMain.handle('save-file', async (event, { defaultName, extension }) => {
   const result = await dialog.showSaveDialog(mainWindow, {
     defaultPath: defaultName,
     filters: [{ name: extension.toUpperCase(), extensions: [extension] }],

@@ -31,8 +31,9 @@ export interface CheckoutResult {
 export async function startCheckout(plan: Plan): Promise<CheckoutResult> {
   if (plan === 'free') return { ok: true };
 
-  const publishable = (import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || '').trim();
-  const endpoint = (import.meta.env.VITE_CHECKOUT_ENDPOINT || '').trim();
+  const env = import.meta.env;
+  const publishable = (env?.VITE_STRIPE_PUBLISHABLE_KEY || '').trim();
+  const endpoint = (env?.VITE_CHECKOUT_ENDPOINT || '').trim();
   if (!publishable || !endpoint) {
     return {
       ok: false,
