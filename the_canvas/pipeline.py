@@ -18,6 +18,7 @@ from .image_engine import ImageEngine
 from .video_engine import VideoEngine
 from .audio_engine import AudioEngine
 from .compositor import Compositor
+from .mock_render import mock_enabled, write_placeholder
 
 console = Console()
 
@@ -64,6 +65,23 @@ class CanvasPipeline:
         """
         total_start = time.time()
         console.print("\n[bold cyan]═══ The Canvas ═══[/bold cyan]\n")
+
+        if mock_enabled():
+            safe_title = project_slug(description[:60] if description else "canvas")
+            if not output_path:
+                output_path = os.path.join(self.config.output_dir, f"{safe_title}.mp4")
+            written = write_placeholder(output_path)
+            self.credits.log(
+                capability="video",
+                model_name="mock",
+                backend="mock",
+                cost=0.0,
+                prompt="",
+                output_path=written,
+                duration_s=time.time() - total_start,
+            )
+            console.print("[green]Mock render wrote a placeholder video.[/green]")
+            return written
 
         # ── 1. Parse prompt into production plan ──
         plan = parse_prompt(description, self.config)
