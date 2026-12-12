@@ -4,7 +4,7 @@ services:
   backend:
     build: .
     ports:
-      - "8787:8787"
+      - "127.0.0.1:8787:8787"
     volumes:
       - ./config.yaml:/app/config.yaml
       - ${CANVAS_MODEL_DIR:-./models}:/models
@@ -15,13 +15,14 @@ services:
       - CANVAS_OUTPUT_DIR=/outputs
       - CANVAS_TEMP_DIR=/temp
       - CANVAS_API_TOKEN=${CANVAS_API_TOKEN:-}
+      - CANVAS_BIND_HOST=0.0.0.0
       - CANVAS_CORS_ORIGINS=${CANVAS_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
     restart: unless-stopped
 
   frontend:
     build: ./frontend
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:8787
       - NEXT_PUBLIC_WS_URL=localhost:8787

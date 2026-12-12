@@ -87,6 +87,8 @@ declare global {
     canvasAPI?: {
       saveFile: (opts: { defaultName: string; data: string; extension: string }) => Promise<{ canceled: boolean; filePath?: string }>;
       saveBuffer: (opts: { defaultName: string; buffer: ArrayBuffer; extension: string }) => Promise<{ canceled: boolean; filePath?: string }>;
+      loadProviderKeys?: () => Promise<{ ok: boolean; keys?: Record<string, string>; reason?: string }>;
+      saveProviderKeys?: (keys: Record<string, string>) => Promise<{ ok: boolean; reason?: string }>;
       platform: string;
       versions: Record<string, string>;
     };

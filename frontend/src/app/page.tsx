@@ -12,6 +12,7 @@ import { GeneratePanel } from "@/components/GeneratePanel";
 import { PreviewPanel } from "@/components/PreviewPanel";
 import { CreditDashboard } from "@/components/CreditDashboard";
 import { Header } from "@/components/Header";
+import { LocalGate } from "@/components/LocalGate";
 
 export default function HomePage() {
   const {
@@ -79,6 +80,7 @@ export default function HomePage() {
   };
 
   return (
+    <LocalGate>
     <div className="min-h-screen bg-bg">
       <Header />
       <main className="max-w-7xl mx-auto px-6 py-8">
@@ -100,5 +102,6 @@ export default function HomePage() {
         </div>
       </main>
     </div>
+    </LocalGate>
   );
 }

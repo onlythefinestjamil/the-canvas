@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { clientAddress, generationLimiter } from "@/lib/rate-limit";
+import { proxyAllowed } from "@/lib/proxy-allowlist";
+import { requireBrowserSession } from "@/lib/require-session";
 
 const API_BASE = process.env.CANVAS_ENGINE_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8787";
 
@@ -16,7 +18,13 @@ function backendHeaders(request: NextRequest): Headers {
 }
 
 async function proxy(request: NextRequest, context: RouteContext, method: "GET" | "POST") {
+  const denied = await requireBrowserSession(request);
+  if (denied) return denied;
+
   const { path: segments } = await context.params;
+  if (!proxyAllowed(method, segments)) {
+    return NextResponse.json({ error: "That studio route is not available." }, { status: 404 });
+  }
   const path = segments.join("/");
   const query = request.nextUrl.searchParams.toString();
   const url = `${API_BASE}/api/${path}${method === "GET" && query ? `?${query}` : ""}`;

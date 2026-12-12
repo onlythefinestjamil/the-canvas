@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { clientAddress, generationLimiter } from "@/lib/rate-limit";
+import { requireBrowserSession } from "@/lib/require-session";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,8 @@ function engineWsUrl(): string {
  * CANVAS_API_TOKEN is attached on this server and is not written to the response.
  */
 export async function POST(request: NextRequest) {
+  const denied = await requireBrowserSession(request);
+  if (denied) return denied;
   const token = (process.env.CANVAS_API_TOKEN || "").trim();
   if (!token) {
     return NextResponse.json(

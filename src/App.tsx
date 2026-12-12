@@ -7,7 +7,7 @@ import Auth from './components/Auth';
 import PromptHistory from './components/PromptHistory';
 import { MODELS } from './lib/models';
 import { runBatch } from './lib/batch';
-import { loadGallery, saveGallery, loadSettings, saveSettings } from './lib/storage';
+import { loadGallery, saveGallery, loadSettingsSecure, saveSettingsSecure } from './lib/storage';
 import { hydrateGallery } from './lib/assets';
 import { loadUser, saveUser, logOut, upgradePlan, deleteAccount } from './lib/auth';
 import { creditsRemaining, canGenerate, resetUsage, usedThisMonth } from './lib/credits';
@@ -32,7 +32,7 @@ export default function App() {
     const loaded = loadGallery();
     setItems(loaded);
     hydrateGallery(loaded).then(setItems).catch(() => {});
-    setSettings(loadSettings());
+    loadSettingsSecure().then(setSettings).catch(() => setSettings({ apiKeys: {}, theme: 'dark' }));
     const u = loadUser();
     setUser(u);
     if (!u) setAuthOpen(true);
@@ -71,7 +71,7 @@ export default function App() {
 
   const handleSaveSettings = useCallback((s: Settings) => {
     setSettings(s);
-    saveSettings(s);
+    saveSettingsSecure(s).catch(() => setPlanMessage('Provider keys could not be encrypted on this machine. They were not saved.'));
   }, []);
 
   const handleAuth = useCallback((u: AuthUser) => {

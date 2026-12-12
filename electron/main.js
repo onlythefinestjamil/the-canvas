@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -56,4 +56,31 @@ ipcMain.handle('save-buffer', async (event, { defaultName, buffer, extension }) 
   if (result.canceled || !result.filePath) return { canceled: true };
   await fs.promises.writeFile(result.filePath, Buffer.from(buffer));
   return { canceled: false, filePath: result.filePath };
+});
+
+function secretsFile() {
+  return path.join(app.getPath('userData'), 'provider-keys.bin');
+}
+
+ipcMain.handle('secrets-load', () => {
+  if (!safeStorage.isEncryptionAvailable()) return { ok: false, reason: 'unavailable' };
+  const file = secretsFile();
+  if (!fs.existsSync(file)) return { ok: true, keys: {} };
+  try {
+    const keys = JSON.parse(safeStorage.decryptString(fs.readFileSync(file)));
+    return { ok: true, keys: keys && typeof keys === 'object' ? keys : {} };
+  } catch {
+    return { ok: false, reason: 'unreadable' };
+  }
+});
+
+ipcMain.handle('secrets-save', (event, keys) => {
+  if (!safeStorage.isEncryptionAvailable()) return { ok: false, reason: 'unavailable' };
+  if (!keys || typeof keys !== 'object') return { ok: false, reason: 'invalid' };
+  const clean = {};
+  for (const [id, value] of Object.entries(keys)) {
+    if (typeof value === 'string' && value.trim()) clean[id] = value.trim();
+  }
+  fs.writeFileSync(secretsFile(), safeStorage.encryptString(JSON.stringify(clean)));
+  return { ok: true };
 });

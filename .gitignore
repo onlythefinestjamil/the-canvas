@@ -16,4 +16,8 @@ __pycache__/
 .pytest_cache/
 .next/
 *.tsbuildinfo
+outputs/
+.e2e-output/
+.e2e-temp/
+.e2e-models/
 

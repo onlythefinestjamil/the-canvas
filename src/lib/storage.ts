@@ -77,16 +77,20 @@ function bundledKeys(): Record<string, string> {
   return filledKeys(Object.fromEntries(pairs.filter(([, val]) => !!val)) as Record<string, string>);
 }
 
-export function loadSettings(): Settings {
+function readStoredSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { apiKeys: { ...bundledKeys() }, theme: 'dark' };
+    if (!raw) return { apiKeys: {}, theme: 'dark' };
     const stored = JSON.parse(raw) as Settings;
-    const merged = mergeKeySources(bundledKeys(), stored.apiKeys);
-    return { ...stored, apiKeys: merged };
+    return { ...stored, apiKeys: filledKeys(stored.apiKeys), theme: 'dark' };
   } catch {
-    return { apiKeys: { ...bundledKeys() }, theme: 'dark' };
+    return { apiKeys: {}, theme: 'dark' };
   }
+}
+
+export function loadSettings(): Settings {
+  const stored = readStoredSettings();
+  return { ...stored, apiKeys: mergeKeySources(bundledKeys(), stored.apiKeys) };
 }
 
 export function saveSettings(s: Settings): void {
@@ -95,4 +99,41 @@ export function saveSettings(s: Settings): void {
   } catch {
     /* ignore */
   }
+}
+
+function withoutKeys(s: Settings): Settings {
+  return { ...s, apiKeys: {} };
+}
+
+/**
+ * In Electron, provider keys live in the OS-encrypted safeStorage file.
+ * Plaintext copies already in localStorage are moved there and then removed.
+ */
+export async function loadSettingsSecure(): Promise<Settings> {
+  const stored = readStoredSettings();
+  const api = typeof window !== 'undefined' ? window.canvasAPI : undefined;
+  if (!api?.loadProviderKeys || !api.saveProviderKeys) {
+    return { ...stored, apiKeys: mergeKeySources(bundledKeys(), stored.apiKeys) };
+  }
+  const result = await api.loadProviderKeys();
+  if (!result.ok) return { ...stored, apiKeys: mergeKeySources(bundledKeys(), {}) };
+  const legacy = filledKeys(stored.apiKeys);
+  if (Object.keys(legacy).length) {
+    const migrated = mergeKeySources(result.keys || {}, legacy);
+    await api.saveProviderKeys(migrated);
+    saveSettings(withoutKeys(stored));
+    return { ...stored, apiKeys: mergeKeySources(bundledKeys(), migrated) };
+  }
+  return { ...stored, apiKeys: mergeKeySources(bundledKeys(), result.keys || {}) };
+}
+
+export async function saveSettingsSecure(s: Settings): Promise<void> {
+  const api = typeof window !== 'undefined' ? window.canvasAPI : undefined;
+  if (api?.saveProviderKeys) {
+    const saved = await api.saveProviderKeys(s.apiKeys);
+    if (!saved.ok) throw new Error('Provider keys could not be encrypted on this machine.');
+    saveSettings(withoutKeys(s));
+    return;
+  }
+  saveSettings(s);
 }
