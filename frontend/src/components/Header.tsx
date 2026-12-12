@@ -2,7 +2,7 @@
 
 import { useCanvasStore } from "@/store/canvas";
 import { useEffect, useState } from "react";
-import { engineHttpBase, fetchCredits } from "@/lib/api";
+import { fetchCredits } from "@/lib/api";
 import Link from "next/link";
 
 export function Header() {
@@ -11,8 +11,8 @@ export function Header() {
 
   useEffect(() => {
     // Check if backend is reachable
-    fetch(`${engineHttpBase()}/api/status`)
-      .then(() => setOnline(true))
+    fetch("/api/status")
+      .then((res) => setOnline(res.ok))
       .catch(() => setOnline(false));
 
     fetchCredits()
@@ -33,7 +33,10 @@ export function Header() {
             <div className="text-xs text-muted">AI Creative Studio</div>
           </div>
           <Link href="/privacy" className="text-xs text-muted underline">
-            Privacy
+            Privacy draft
+          </Link>
+          <Link href="/terms" className="text-xs text-muted underline">
+            Terms draft
           </Link>
         </div>
 

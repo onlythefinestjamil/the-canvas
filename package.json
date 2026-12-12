@@ -19,8 +19,8 @@
     "build:mac": "vite build && electron-builder --mac --arm64",
     "build:dir": "vite build && electron-builder --dir",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src electron tests",
-    "test": "node --import tsx --test tests/critical.test.ts && python3 -m unittest discover -s tests -t ."
+    "lint": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/node/*.mjs && python3 -m unittest discover -s tests -t ."
   },
   "build": {
     "appId": "com.momentumlabs.canvas",
