@@ -4,12 +4,23 @@ Updated 2026-12-12 on `fix/launch-2027`. Draft PR only: https://github.com/onlyt
 
 Public repo. No live secrets belong in git.
 
+## Batch 3, group A (security), verified on this branch after `7e9de4c`
+
+Checked against the current tree, not only the evening re-check of `7a73a1f`.
+
+1. Compose ports were already `127.0.0.1:8787` and `127.0.0.1:3000`. A bare `python web_ui.py` binds `127.0.0.1`. Compose sets `CANVAS_BIND_HOST=0.0.0.0` only inside the container so the published localhost port can reach it.
+2. `f556156` passes `CANVAS_API_TOKEN` into the Compose frontend and points that server at `http://backend:8787`. `.env.example` and `frontend/.env.example` contain the placeholder `replace-with-a-long-random-string` only.
+3. The catch-all proxy already required the httpOnly HMAC ticket, an allowlist, and a traversal rejection (`4a02c2b`). `b81d683` refuses to mint that ticket unless the browser `Origin` host is the studio host. The cookie is not the install token, and the mint response body is `{ ok: true }`.
+4. `ad03fad` removes every `VITE_*_API_KEY` read. Desktop provider keys go through `safeStorage` over IPC. Legacy `localStorage` copies are migrated and then deleted. If encryption is unavailable, keys are not written back to the page.
+5. Nothing else sends `CANVAS_API_TOKEN` to the browser. Server reads are the Next route handlers, `require-session`, the engine, and the Playwright server process. There is no `NEXT_PUBLIC_` variant. The privacy page names the variable and does not print a value. The engine fallback page receives a 120-second HMAC ticket, not the install secret. Electron `Authorization` headers are the user's own provider key, held in safeStorage.
+6. A full-history scan of added lines (private keys, AWS, Google, OpenAI, GitHub, Slack, Stripe live, Hugging Face, npm, fal-shaped keys, and high-entropy assigned credentials) found no committed live key. No `.env` file other than the examples was ever added. Nothing in this repo needs rotation because of a committed value.
+7. `npm audit` before the dependency bumps: root 0 critical, 10 high, 15 moderate (25 total). `frontend/` 0 total.
+
 ## Batch 2 progress
 
 - Image editor Save and Copy bake brightness, contrast, saturation, and zoom into the PNG. The preview filter string and the crop math are covered by `tests/node/adjust.test.mjs`.
 - `CANVAS_MOCK=1` makes `CanvasPipeline.create` write a tiny black MP4 and skip model loading. The prompt is not stored in the file. `tests/test_mock_render.py` covers it. The Python CI job installs PyYAML and Rich so that test can import the pipeline.
 - The engine rejects oversized or invalid generation requests, exposes `GET /api/health` with no secrets, and logs JSON lines that drop prompts and tokens. Errors returned to the client are one short line. The Next proxy now calls `/api/...` on the engine and streams video bytes through.
-- Next proxy routes require a short-lived httpOnly session cookie minted after local sign-in. The cookie is an HMAC ticket, not `CANVAS_API_TOKEN`, and the response body does not include either value. The proxy allowlist rejects unknown paths and traversal. Docker publishes `127.0.0.1:8787` and `127.0.0.1:3000` only. A bare `python web_ui.py` binds `127.0.0.1` unless `CANVAS_BIND_HOST` is set for a container. Electron provider keys use `safeStorage` and plaintext copies in localStorage are migrated out. New passwords are PBKDF2 only; SHA-256 remains solely to verify an old local account once. A full-history secret scan found no committed live keys.
 - Playwright smoke test signs up, logs in, and completes a mock generation. CI job `Next smoke test` runs it. The engine process for that job installs `requirements-engine.txt` (no torch).
 
 ## What this branch is
@@ -93,11 +104,10 @@ These still need a product decision or a later pass. Billing was not touched: ch
 - **Real accounts.** PBKDF2 hashes and credits still live on the device. Deletion does not reach a server. The Next proxy is not a per-user login.
 - **Real checkout.** Pro ($29) and Pro Max ($99) are still on screen. Nothing confirms a payment. Leave it unwired until Jamil sets up a processor outside this repo.
 - **A render that finishes on a GPU.** The socket contract and the ticket flow work. The pipeline still needs weights on disk and a machine that can run them. The desktop app refuses every video model.
-- **Image-editor filters** are still session-only and are not baked into the download.
 - **Voice cloning / SadTalker** is named and not built. The drafts say a future upload must ask for permission. There is no consent checkbox because there is no upload.
 - **`ModelRouter.route()` is unused.** Vast.ai raises `NotImplementedError`. The prompt parser does not call an LLM.
-- **Exception text** from a failed generation can still be returned to the client.
-- **The engine listens on `0.0.0.0`.** CORS is an allow-list, not `*`.
+- **Exception text** from a failed generation can still be returned to the client. Stack traces are stripped, but the first line of an exception can still be shown.
+- **Inside the Compose network** the engine binds `0.0.0.0` so the frontend container can reach it. The published ports are `127.0.0.1` only. CORS is an allow-list, not `*`.
 - **Side branches** `origin/feat/video-editor` and `origin/feat/photoshop-editor` were not merged and were not edited.
 
 ### Major upgrades intentionally not taken
@@ -111,7 +121,7 @@ These `npm audit` fixes are major and were left in place. Re-test installers bef
 | vite | 5.4 | 8 | The production build uses the deprecated CJS Node API. A Vite 8 bump is a config and plugin break. |
 | next | 15.5 | 16 | `next lint` is already deprecated in 15 and removed in 16. ESLint config would need a migration. |
 
-Root `npm audit` after the overrides: 25 issues (15 moderate, 10 high, 0 critical), almost all of them inside Electron, Vite, and electron-builder.
+Root `npm audit` on this branch before the Group C bumps: 25 issues (15 moderate, 10 high, 0 critical). Frontend audit is clean. The highs are Electron, Vite, and electron-builder.
 
 ## Questions for Jamil
 
