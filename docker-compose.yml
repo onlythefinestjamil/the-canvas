@@ -24,8 +24,11 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8787
-      - NEXT_PUBLIC_WS_URL=localhost:8787
+      # Server-only. The image build does not bake this in. Placeholder lives in .env.example.
+      - CANVAS_API_TOKEN=${CANVAS_API_TOKEN:-}
+      - CANVAS_ENGINE_URL=http://backend:8787
+      - CANVAS_ENGINE_WS_URL=ws://backend:8787/ws
+      - NEXT_PUBLIC_API_URL=http://127.0.0.1:8787
     depends_on:
       - backend
     restart: unless-stopped
