@@ -10,6 +10,7 @@ import {
 } from "@/lib/api";
 import { applyGenerationMessage } from "@/lib/generation";
 import { userFacingError } from "@/lib/user-error";
+import { streamFailureMessage } from "@/lib/connection";
 import { GeneratePanel } from "@/components/GeneratePanel";
 import { PreviewPanel } from "@/components/PreviewPanel";
 import { Header } from "@/components/Header";
@@ -78,7 +79,10 @@ export default function HomePage() {
         });
       }
     } catch (err) {
-      const message = userFacingError(err instanceof Error ? err.message : "Generation failed.");
+      const name = err instanceof Error ? err.name : "";
+      const online = typeof navigator === "undefined" || navigator.onLine;
+      const message = streamFailureMessage(online, name)
+        || userFacingError(err instanceof Error ? err.message : "Generation failed.");
       setProgress({ status: "error", message, error: message });
     } finally {
       setGenerating(false);

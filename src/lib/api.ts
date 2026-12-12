@@ -1,4 +1,5 @@
 import type { ModelDef, GenSettings, ImageResolution } from '../types';
+import { providerFailureMessage } from './connection';
 import { userFacingError } from './user-error';
 
 /**
@@ -147,6 +148,14 @@ export async function generate(
   const key = requireKey(apiKeys[model.apiKeyId], model.provider);
   const fn = DISPATCH[model.apiKeyId];
   if (!fn) throw new Error(`${model.name} is not wired in this build. No request was sent.`);
-  const url = await fn(model, prompt, settings, key, signal);
-  return { url };
+  try {
+    const url = await fn(model, prompt, settings, key, signal);
+    return { url };
+  } catch (err) {
+    const online = typeof navigator === "undefined" || navigator.onLine;
+    const name = err instanceof Error ? err.name : "";
+    const mapped = providerFailureMessage(online, name);
+    if (mapped) throw new Error(mapped);
+    throw err;
+  }
 }

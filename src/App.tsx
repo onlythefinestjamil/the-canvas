@@ -12,6 +12,7 @@ import { hydrateGallery } from './lib/assets';
 import { loadUser, saveUser, logOut, upgradePlan, deleteAccount } from './lib/auth';
 import { creditsRemaining, canGenerate, resetUsage, usedThisMonth } from './lib/credits';
 import { startCheckout, planInfo } from './lib/billing';
+import { desktopLink, desktopLinkCopy, PROVIDER_DOWN_COPY } from './lib/connection';
 import BrandMark from './components/BrandMark';
 import PrivacyNote from './components/PrivacyNote';
 import type { ModelDef, GenItem, Settings, GenSettings, AuthUser, Plan, HistoryEntry } from './types';
@@ -33,6 +34,8 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [planMessage, setPlanMessage] = useState('');
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [browserOnline, setBrowserOnline] = useState(true);
+  const [providerNoted, setProviderNoted] = useState(false);
 
   useEffect(() => {
     const loaded = loadGallery();
@@ -47,6 +50,23 @@ export default function App() {
   useEffect(() => {
     saveGallery(items);
   }, [items]);
+
+  useEffect(() => {
+    const sync = () => setBrowserOnline(navigator.onLine);
+    window.addEventListener('online', sync);
+    window.addEventListener('offline', sync);
+    sync();
+    return () => {
+      window.removeEventListener('online', sync);
+      window.removeEventListener('offline', sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (items.some((item) => item.error === PROVIDER_DOWN_COPY)) setProviderNoted(true);
+  }, [items]);
+
+  const linkText = desktopLinkCopy(desktopLink(browserOnline, providerNoted));
 
   const creditsLeft = useMemo(() => creditsRemaining(user), [user, items]);
   const used = usedThisMonth();
@@ -195,6 +215,23 @@ export default function App() {
           />
         </div>
       </header>
+
+      {linkText && (
+        <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '0.55rem 1.4rem', background: 'var(--surface-2)', borderBottom: '1px solid var(--border)' }}>
+          <span style={{ fontSize: '0.78rem' }}>{linkText}</span>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              const online = navigator.onLine;
+              setBrowserOnline(online);
+              if (online) setProviderNoted(false);
+            }}
+          >
+            Reconnect
+          </button>
+        </div>
+      )}
 
       {/* Body */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>

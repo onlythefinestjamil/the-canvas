@@ -1,24 +1,41 @@
 "use client";
 
 import { useCanvasStore } from "@/store/canvas";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchCredits } from "@/lib/api";
+import { engineLink, engineLinkCopy, type LinkKind } from "@/lib/connection";
 import Link from "next/link";
 
 export function Header() {
   const { credits, setCredits } = useCanvasStore();
-  const [online, setOnline] = useState(false);
+  const [kind, setKind] = useState<LinkKind>("ready");
+
+  const checkEngine = useCallback(() => {
+    const online = navigator.onLine;
+    if (!online) {
+      setKind("offline");
+      return;
+    }
+    fetch("/api/health", { cache: "no-store" })
+      .then((res) => setKind(engineLink(true, res.status)))
+      .catch(() => setKind(engineLink(navigator.onLine, null)));
+  }, []);
 
   useEffect(() => {
-    // Check if backend is reachable
-    fetch("/api/status")
-      .then((res) => setOnline(res.ok))
-      .catch(() => setOnline(false));
-
+    const onChange = () => checkEngine();
+    window.addEventListener("online", onChange);
+    window.addEventListener("offline", onChange);
+    queueMicrotask(onChange);
     fetchCredits()
       .then(setCredits)
       .catch(() => {});
-  }, [setCredits]);
+    return () => {
+      window.removeEventListener("online", onChange);
+      window.removeEventListener("offline", onChange);
+    };
+  }, [checkEngine, setCredits]);
+
+  const linkText = engineLinkCopy(kind);
 
   return (
     <header className="border-b border-border bg-bg2/50 backdrop-blur-md sticky top-0 z-50">
@@ -48,11 +65,11 @@ export function Header() {
           <div className="flex items-center gap-2 text-xs">
             <div
               className={`w-2 h-2 rounded-full ${
-                online ? "bg-success shadow-[0_0_8px_#28e5a0]" : "bg-danger"
+                kind === "ready" ? "bg-success shadow-[0_0_8px_#28e5a0]" : "bg-danger"
               }`}
             />
-            <span className="text-muted" role="status">
-              {online ? "Engine online" : "Engine offline"}
+            <span className="text-muted">
+              {kind === "ready" ? "Engine online" : "Engine unreachable"}
             </span>
           </div>
 
@@ -87,6 +104,18 @@ export function Header() {
           )}
         </div>
       </div>
+      {linkText && (
+        <div className="border-t border-border bg-bg px-6 py-2 flex items-center justify-between gap-4" role="status">
+          <p className="text-sm text-white">{linkText}</p>
+          <button
+            type="button"
+            onClick={checkEngine}
+            className="px-3 py-1.5 rounded-lg border border-border text-xs text-white hover:border-accent"
+          >
+            Reconnect
+          </button>
+        </div>
+      )}
     </header>
   );
 }
