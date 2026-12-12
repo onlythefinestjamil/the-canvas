@@ -97,16 +97,16 @@ def _heuristic_parse(description: str) -> ProductionPlan:
     # Detect duration
     duration = 30.0  # Default 30 seconds
     # Match patterns like "15-second", "30 sec", "45s", "2 minute", "90 second"
-    dur_match = re.search(r'(\d+)\s*[-]?\s*(?:second|sec|s)\b', desc_lower)
+    dur_match = re.search(r"\b(\d{1,6})(?:-|\s)?(?:seconds?|sec|s)\b", desc_lower)
     if dur_match:
         duration = float(dur_match.group(1))
     else:
-        dur_match = re.search(r'(\d+)\s*[-]?\s*(?:minute|min)\b', desc_lower)
+        dur_match = re.search(r"\b(\d{1,4})(?:-|\s)?(?:minutes?|min)\b", desc_lower)
         if dur_match:
             duration = float(dur_match.group(1)) * 60
         else:
             # Match bare numbers followed by 's' at word boundary
-            dur_match = re.search(r'\b(\d+)\s*s\b', desc_lower)
+            dur_match = re.search(r"\b(\d{1,6})s\b", desc_lower)
             if dur_match and int(dur_match.group(1)) > 3:
                 duration = float(dur_match.group(1))
 

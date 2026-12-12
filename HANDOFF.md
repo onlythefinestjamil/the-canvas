@@ -23,6 +23,7 @@ Three clients share this repo. None of them is an iOS or Android app, and this i
 - The Electron renderer has `contextIsolation`, `sandbox`, and `nodeIntegration: false`. Navigation and `window.open` stay on the app origin. IPC file names and provider keys are validated (`dae4666`).
 - Next responses set CSP (`frame-ancestors 'none'`), Referrer-Policy `no-referrer`, Permissions-Policy, and `X-Content-Type-Options: nosniff` (`a10240c`). Dev CSP allows `unsafe-eval` so `next dev` can run. Production does not.
 - Engine failures return a code such as `generation_failed`. The browser maps the code to a sentence written in this repo. Exception text, including a redacted line, is logged on the server and is not sent to the client (`ce9faca`).
+- Output downloads accept only a single safe file name, and the mock writer does the same. Prompt duration parsing uses a bounded regular expression so a long prompt cannot stall the parser.
 - A full-history scan found no committed live key. Nothing in this repo needs rotation because of a committed value.
 - Root `npm audit` is clean after overrides for `glob` 15.0.3, `minimatch` 11.0.13, `rimraf` 6.1.5, `@electron/asar` 4.3.4, and `@electron/universal` 3.0.6 (`1a2386d`), on top of `tar` 8.1.8 and `cross-spawn` 7.1.2. Frontend audit is clean.
 - Passwords for new local accounts are PBKDF2-HMAC-SHA256, 600,000 iterations, with a per-user salt. SHA-256 remains only to verify an old local account once.

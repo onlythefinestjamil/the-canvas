@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from the_canvas.paths import model_folder, project_slug, resolve_dir
+from the_canvas.paths import model_folder, project_slug, resolve_dir, safe_output_name
 
 
 class ProjectSlugTests(unittest.TestCase):
@@ -21,6 +21,14 @@ class ProjectSlugTests(unittest.TestCase):
         output_path = os.path.join("outputs", "custom.mp4")
         self.assertTrue(slug)
         self.assertTrue(output_path)
+
+
+class SafeNameTests(unittest.TestCase):
+    def test_rejects_traversal(self):
+        self.assertIsNone(safe_output_name("../secret.mp4"))
+        self.assertIsNone(safe_output_name(".."))
+        self.assertIsNone(safe_output_name("a/b.mp4"))
+        self.assertEqual(safe_output_name("clip.mp4"), "clip.mp4")
 
 
 class ModelFolderTests(unittest.TestCase):

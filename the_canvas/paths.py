@@ -16,6 +16,20 @@ def project_slug(title: str) -> str:
     return (cleaned[:40] or "canvas")
 
 
+_SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}")
+
+
+def safe_output_name(name: str) -> str | None:
+    """A single path segment. Directory pieces and '..' are rejected."""
+    if not isinstance(name, str):
+        return None
+    if "/" in name or "\\" in name or name in {".", ".."} or ".." in name:
+        return None
+    if not _SAFE_NAME.fullmatch(name):
+        return None
+    return name
+
+
 def resolve_dir(yaml_value: str | None, env_name: str, default: str) -> str:
     """Env override, then config value, then a relative default. Never assumes H:."""
     env = os.environ.get(env_name, "").strip()

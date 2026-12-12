@@ -85,9 +85,10 @@ class CanvasPipeline:
 
         if mock_enabled():
             safe_title = project_slug(description[:60] if description else "canvas")
-            if not output_path:
-                output_path = os.path.join(self.config.output_dir, f"{safe_title}.mp4")
-            written = write_placeholder(output_path)
+            filename = f"{safe_title}.mp4"
+            if output_path:
+                filename = os.path.basename(output_path) or filename
+            written = write_placeholder(self.config.output_dir, filename)
             self.credits.log(
                 capability="video",
                 model_name="mock",

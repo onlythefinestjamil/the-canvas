@@ -295,13 +295,16 @@ async def get_output(
 ):
     """Serve generated output files. Query token is for the local fallback page's video tag."""
     require_token(authorization or (f"Bearer {token}" if token else None))
-    safe = Path(filename).name
-    p = get_pipeline()
-    output_dir = Path(p.config.output_dir)
-    filepath = output_dir / safe
-    if filepath.exists():
-        return FileResponse(str(filepath))
-    return JSONResponse(client_code("not_found"), status_code=404)
+    from the_canvas.paths import safe_output_name
+
+    safe = safe_output_name(filename)
+    if safe is None:
+        return JSONResponse(client_code("not_found"), status_code=404)
+    output_dir = Path(get_pipeline().config.output_dir).resolve()
+    filepath = (output_dir / safe).resolve()
+    if filepath.parent != output_dir or not filepath.is_file():
+        return JSONResponse(client_code("not_found"), status_code=404)
+    return FileResponse(filepath)
 
 
 # ─── WebSocket ───
