@@ -58,20 +58,36 @@ Python tests do not need torch:
 python -m unittest discover -s tests -v
 ```
 
-CI (`.github/workflows/ci.yml`) runs desktop lint, Node tests with a coverage table, and the Vite build; Next typecheck, `eslint .`, and `next build`; the Playwright smoke test against mock mode; and Python tests under `coverage report`. Coverage is printed and does not fail the job. No deploy and no secrets.
+CI (`.github/workflows/ci.yml`) runs desktop lint, Node tests with a coverage table, and the Vite build; Next typecheck, `eslint .`, and `next build`; the Next Playwright smoke test against mock mode; an Electron smoke test under Xvfb; and Python tests with Ruff, mypy, and `coverage report`. Coverage is printed and does not fail the job. CodeQL is a separate workflow. No deploy and no secrets.
 
-## What is left
+Batch 4 added Ruff and mypy, stricter TypeScript (`noUnusedLocals`, `noUnusedParameters`, `noImplicitOverride`, `noImplicitReturns`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Dependabot, CodeQL, a prompt blocklist, per-client job caps, and job cancel/timeout/retry/cleanup. See `docs/ARCHITECTURE.md` and `docs/GPU_SETUP.md`.
 
-Billing was not touched.
+## Launch checklist
 
-- **Which product ships.** Electron studio, the self-hosted pipeline, or a new iOS/Android app. There is no Expo app.
-- **Real accounts.** PBKDF2 hashes and credits still live on the device. Deletion does not reach a server.
-- **Real checkout.** Pro ($29) and Pro Max ($99) are still on screen. Nothing confirms a payment.
-- **A render that finishes on a GPU.** Mock mode and the socket contract work. The pipeline still needs weights on disk and a machine that can run them. The desktop app refuses every video model.
-- **Voice cloning / SadTalker** is not built. The consent gate is hidden until `VITE_CANVAS_VOICE_CONSENT` or `NEXT_PUBLIC_CANVAS_VOICE_CONSENT` is `1`, `true`, or `yes`, and even then it refuses the job.
-- **Vast.ai** is still `NotImplementedError` and is not called.
-- **Side branches** `origin/feat/video-editor` and `origin/feat/photoshop-editor` were not merged and were not edited.
-- **Vite config warning.** `vite.config.ts` is loaded as CommonJS. Do not set `"type": "module"` on the root package. Electron's main process is CommonJS.
+### Done on this branch
+
+- Install token stays on the server. Session cookie, allowlist, and traversal checks are in place. Compose ports are localhost-only.
+- Desktop keys use `safeStorage`. No `VITE_*_API_KEY` path. Passwords for new local accounts are PBKDF2.
+- Electron sandbox, CSP, navigation limits, and IPC checks. Next security headers. Engine errors are codes.
+- Root and frontend `npm audit` are clean. Ruff and mypy run in CI. TypeScript strict checks listed above are on.
+- Mock render, image-filter baking, consent flag (off, and it does not clone), unwired-model explanations, Playwright smoke tests for Next and Electron.
+- Prompt blocklist in `content_blocklist.txt`. One job at a time per client, 120 seconds, 1920px edge, unless the env overrides say otherwise. Jobs can time out, cancel, retry a transient failure once, and delete stale temp files.
+- Draft privacy and terms pages. They say they are drafts.
+
+### Needs Jamil
+
+- **Product choice.** Electron studio, the self-hosted pipeline, or a new iOS/Android app. There is no Expo app.
+- **Accounts.** Hashes and credits still live on the device. Deletion does not reach a server.
+- **Checkout.** Pro ($29) and Pro Max ($99) are on screen. Nothing confirms a payment. Leave it unwired until a processor exists outside this repo.
+- **Legal.** Who reviews `/privacy` and `/terms`, and what public URL they get. Do not point a store listing at those paths until that review is done.
+- **License.** `package.json` says MIT. There is no `LICENSE` file. Who holds the copyright?
+- **Signing.** No release build and no signed installer from this branch. Mac and Windows packaging still need his certificates.
+- **Security contact.** `SECURITY.md` is a placeholder until he names an address.
+- **Blocklist.** `content_blocklist.txt` is a baseline, not a full policy. He should add and remove phrases.
+- **GPU machine.** Weights and a real render are documented in `docs/GPU_SETUP.md` and have not been confirmed on the Windows box.
+- **Voice cloning / SadTalker.** Not built. The consent flag stays off.
+- **Side branches.** `feat/video-editor` and `feat/photoshop-editor` were not merged.
+- **Vite warning.** `vite.config.ts` loads as CommonJS. Do not set `"type": "module"` on the root package.
 
 ## Questions for Jamil
 
@@ -90,6 +106,6 @@ Stay on `fix/launch-2027` and on draft PR #2. Do not merge. Do not open another 
 
 Do not add Expo, splash plugins, or `expo-secure-store`. Do not wire Stripe, do not deploy, do not sign a release, and do not commit a real token.
 
-Read this file before editing auth again. The install token lives only on the server. Session minting compares `Origin` to the `Host` header, not to `nextUrl.host`. The fallback page uses `POST /api/session`. Engine errors are codes. Passwords are PBKDF2. Gallery bytes are in IndexedDB. Desktop keys are in `safeStorage`. CI is `.github/workflows/ci.yml`. Next lint is `npx eslint .`.
+Read this file before editing auth again. The install token lives only on the server. Session minting compares `Origin` to the `Host` header, not to `nextUrl.host`. The fallback page uses `POST /api/session`. Engine errors are codes. Prompts can be refused by `content_blocklist.txt`. Passwords are PBKDF2. Gallery bytes are in IndexedDB. Desktop keys are in `safeStorage`. CI is `.github/workflows/ci.yml`. Next lint is `npx eslint .`. Python lint is `python -m ruff check` and `python -m mypy`.
 
 If CI on PR #2 is red, fix that on this branch. The remaining product choices are the questions for Jamil, especially the license and which client is the 2027 launch.

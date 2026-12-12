@@ -13,6 +13,8 @@ Give it a text description, get back a finished video with:
 - Optional burned captions
 - Final H.264 export
 
+Guides: [architecture](docs/ARCHITECTURE.md), [GPU and weights](docs/GPU_SETUP.md).
+
 ## How it works
 
 ```
