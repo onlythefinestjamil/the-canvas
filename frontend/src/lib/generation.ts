@@ -1,4 +1,4 @@
-import { userFacingError } from "./user-error";
+import { textForEngineError } from "./engine-codes";
 
 export interface GenerationMessage {
   type?: string;
@@ -9,6 +9,7 @@ export interface GenerationMessage {
   aspect?: string;
   content_type?: string;
   output_path?: string;
+  code?: string;
 }
 
 export interface ProgressPatch {
@@ -32,7 +33,7 @@ export type AppliedMessage =
 export function applyGenerationMessage(msg: GenerationMessage): AppliedMessage {
   const failed = msg.type === "error" || msg.status === "error";
   if (failed) {
-    return { kind: "error", message: userFacingError(msg.message || "Generation failed.") };
+    return { kind: "error", message: textForEngineError(msg) };
   }
   if (msg.type === "done" || msg.status === "done") {
     return { kind: "done", outputPath: msg.output_path || null };

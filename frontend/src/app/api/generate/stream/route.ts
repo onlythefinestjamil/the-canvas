@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
       try {
         ws = new WebSocket(engineWsUrl());
       } catch {
-        send({ type: "error", status: "error", message: "Could not open the engine socket." });
+        send({ type: "error", status: "error", code: "unavailable" });
         close();
         return;
       }
@@ -88,20 +88,24 @@ export async function POST(request: NextRequest) {
         }));
       };
       ws.onmessage = (event) => {
-        let payload: { type?: string } = {};
+        let payload: { type?: string; status?: string; code?: string } = {};
         try {
           payload = JSON.parse(String(event.data));
         } catch {
           payload = { type: "error" };
         }
-        send(payload);
+        const failed = payload.type === "error" || payload.status === "error";
+        const code = typeof payload.code === "string" && /^[a-z_]{1,40}$/.test(payload.code)
+          ? payload.code
+          : "generation_failed";
+        send(failed ? { type: "error", status: "error", code } : payload);
         if (payload.type === "done" || payload.type === "error") {
           ws.close();
           close();
         }
       };
       ws.onerror = () => {
-        send({ type: "error", status: "error", message: "Engine connection failed." });
+        send({ type: "error", status: "error", code: "unavailable" });
         close();
       };
       ws.onclose = () => {

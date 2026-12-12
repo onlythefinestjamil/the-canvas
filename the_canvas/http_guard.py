@@ -40,16 +40,36 @@ def generation_error(
     captions: object,
 ) -> Optional[str]:
     if not isinstance(description, str) or not description.strip():
-        return "Describe what you want to create."
+        return "need_description"
     if len(description) > MAX_DESCRIPTION:
-        return "That description is too long. Keep it under 4000 characters."
+        return "description_too_long"
     if quality not in {"high", "fast"}:
-        return "Choose high or fast quality."
+        return "bad_quality"
     if not isinstance(voice, str) or not _VOICE.match(voice):
-        return "That voice id is not allowed."
+        return "bad_voice"
     if captions not in {None, "", "bold", "hud", "clean"}:
-        return "Choose a caption style of bold, hud, clean, or none."
+        return "bad_captions"
     return None
+
+
+def client_code(code: str) -> dict:
+    """Body sent to browsers. The value is a code, never exception text."""
+    allowed = {
+        "need_description",
+        "description_too_long",
+        "bad_quality",
+        "bad_voice",
+        "bad_captions",
+        "request_too_large",
+        "invalid_json",
+        "unauthorized",
+        "rate_limited",
+        "generation_failed",
+        "unavailable",
+        "not_found",
+    }
+    safe = code if code in allowed else "generation_failed"
+    return {"code": safe}
 
 
 def public_error(exc: BaseException) -> str:

@@ -25,7 +25,7 @@ from rich.console import Console
 
 from the_canvas.auth_token import TICKET_TTL_S, expected_token, mint_ticket, token_ok
 from the_canvas.credit_tracker import public_credit_entry
-from the_canvas.http_guard import MAX_BODY_BYTES, body_size_error, generation_error, log_event, public_error
+from the_canvas.http_guard import MAX_BODY_BYTES, body_size_error, client_code, generation_error, log_event, public_error
 from the_canvas.messages import progress_envelope
 from the_canvas.mock_render import mock_enabled
 from the_canvas.rate_limit import SlidingWindow, rate_subject
@@ -80,6 +80,11 @@ def _peer(request: Request) -> str:
     return "unknown"
 
 
+def socket_error(code: str) -> dict:
+    """Socket failure for browsers. The message field stays empty; logs keep the detail."""
+    return progress_envelope("error", "", client_code(code))
+
+
 def _too_many(kind: str) -> HTTPException:
     return HTTPException(status_code=429, detail=f"Too many {kind} requests. Wait a minute and try again.")
 
@@ -121,11 +126,11 @@ class GenerateRequest(BaseModel):
 async def limit_request_body(request: Request, call_next):
     problem = body_size_error(request.headers.get("content-length"))
     if problem:
-        return JSONResponse({"error": problem}, status_code=413)
+        return JSONResponse(client_code("request_too_large"), status_code=413)
     if request.method in {"POST", "PUT", "PATCH"}:
         body = await request.body()
         if body_size_error(None, len(body)):
-            return JSONResponse({"error": "Request is too large."}, status_code=413)
+            return JSONResponse(client_code("request_too_large"), status_code=413)
     return await call_next(request)
 
 
@@ -181,7 +186,8 @@ async def credits(authorization: Optional[str] = Header(default=None)):
             "entries": [public_credit_entry(e) for e in p.credits.entries[-50:]],
         })
     except Exception:
-        return JSONResponse({"error": "Could not read credits."}, status_code=500)
+        log_event("credits", status="error")
+        return JSONResponse(client_code("unavailable"), status_code=500)
 
 
 @app.post("/api/generate")
@@ -197,7 +203,7 @@ async def generate_rest(
         raise _too_many("generation")
     problem = generation_error(req.description, req.quality, req.voice, req.captions)
     if problem:
-        return JSONResponse({"error": problem}, status_code=400)
+        return JSONResponse(client_code(problem), status_code=400)
     try:
         p = get_pipeline()
         output = p.create(
@@ -210,8 +216,14 @@ async def generate_rest(
         log_event("generate", status="done", transport="http")
         return JSONResponse({"status": "done", "output_path": output})
     except Exception as e:
-        log_event("generate", status="error", transport="http")
-        return JSONResponse({"error": public_error(e)}, status_code=500)
+        log_event(
+            "generate",
+            status="error",
+            transport="http",
+            error_type=type(e).__name__,
+            detail=public_error(e),
+        )
+        return JSONResponse(client_code("generation_failed"), status_code=500)
 
 
 @app.get("/api/output/{filename}")
@@ -228,7 +240,7 @@ async def get_output(
     filepath = output_dir / safe
     if filepath.exists():
         return FileResponse(str(filepath))
-    return JSONResponse({"error": "File not found"}, status_code=404)
+    return JSONResponse(client_code("not_found"), status_code=404)
 
 
 # ─── WebSocket ───
@@ -240,29 +252,23 @@ async def websocket_endpoint(ws: WebSocket):
         while True:
             data = await ws.receive_text()
             if len(data) > MAX_BODY_BYTES:
-                await ws.send_json(progress_envelope("error", "That request is too large."))
+                await ws.send_json(socket_error("request_too_large"))
                 continue
             try:
                 msg = json.loads(data)
             except json.JSONDecodeError:
-                await ws.send_json(progress_envelope("error", "The request was not valid JSON."))
+                await ws.send_json(socket_error("invalid_json"))
                 continue
 
             if msg.get("type") == "generate":
                 if not token_ok(msg.get("token")):
-                    await ws.send_json(progress_envelope(
-                        "error",
-                        "Unauthorized. The fallback page needs a session ticket, and the Next server needs CANVAS_API_TOKEN.",
-                    ))
+                    await ws.send_json(socket_error("unauthorized"))
                     continue
                 peer = ws.client.host if ws.client else None
                 claimed = msg.get("client_key")
                 subject = rate_subject(peer, claimed if isinstance(claimed, str) else None)
                 if not generation_limiter.allow(f"gen:{subject}"):
-                    await ws.send_json(progress_envelope(
-                        "error",
-                        "Too many generation requests. Wait a minute and try again.",
-                    ))
+                    await ws.send_json(socket_error("rate_limited"))
                     continue
                 problem = generation_error(
                     msg.get("description", ""),
@@ -271,7 +277,7 @@ async def websocket_endpoint(ws: WebSocket):
                     msg.get("captions"),
                 )
                 if problem:
-                    await ws.send_json(progress_envelope("error", problem))
+                    await ws.send_json(socket_error(problem))
                     continue
                 await _run_generation(
                     ws,
@@ -325,8 +331,14 @@ async def _run_generation(ws, description, quality, voice, include_voiceover, ca
             send("done", "Complete", {"output_path": output})
 
         except Exception as e:
-            send("error", public_error(e))
-            log_event("generate", status="error", transport="websocket")
+            send("error", "", client_code("generation_failed"))
+            log_event(
+                "generate",
+                status="error",
+                transport="websocket",
+                error_type=type(e).__name__,
+                detail=public_error(e),
+            )
 
     thread = threading.Thread(target=run_sync)
     thread.start()

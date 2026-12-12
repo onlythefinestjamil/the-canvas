@@ -2,7 +2,14 @@ import io
 import unittest
 from contextlib import redirect_stdout
 
-from the_canvas.http_guard import MAX_BODY_BYTES, body_size_error, generation_error, log_event, public_error
+from the_canvas.http_guard import (
+    MAX_BODY_BYTES,
+    body_size_error,
+    client_code,
+    generation_error,
+    log_event,
+    public_error,
+)
 
 
 class ValidationTests(unittest.TestCase):
@@ -10,11 +17,11 @@ class ValidationTests(unittest.TestCase):
         self.assertIsNone(generation_error("a short film", "high", "af_heart", None))
 
     def test_rejects_empty_long_and_bad_voice(self):
-        self.assertIn("Describe", generation_error("  ", "high", "af_heart", None))
-        self.assertIn("too long", generation_error("x" * 4001, "high", "af_heart", "bold"))
-        self.assertIn("quality", generation_error("ok", "ultra", "af_heart", None))
-        self.assertIn("voice", generation_error("ok", "fast", "bad voice", None))
-        self.assertIn("caption", generation_error("ok", "fast", "af_heart", "neon"))
+        self.assertEqual(generation_error("  ", "high", "af_heart", None), "need_description")
+        self.assertEqual(generation_error("x" * 4001, "high", "af_heart", "bold"), "description_too_long")
+        self.assertEqual(generation_error("ok", "ultra", "af_heart", None), "bad_quality")
+        self.assertEqual(generation_error("ok", "fast", "bad voice", None), "bad_voice")
+        self.assertEqual(generation_error("ok", "fast", "af_heart", "neon"), "bad_captions")
 
 
 class BodySizeTests(unittest.TestCase):
@@ -24,6 +31,15 @@ class BodySizeTests(unittest.TestCase):
         self.assertEqual(body_size_error("nope"), "Request is too large.")
         self.assertEqual(body_size_error(None, MAX_BODY_BYTES + 1), "Request is too large.")
         self.assertEqual(body_size_error("-1"), "Request is too large.")
+
+
+class ClientCodeTests(unittest.TestCase):
+    def test_client_body_is_only_a_code(self):
+        body = client_code("generation_failed")
+        self.assertEqual(body, {"code": "generation_failed"})
+        self.assertNotIn("error", body)
+        unknown = client_code("Traceback (most recent call last)")
+        self.assertEqual(unknown, {"code": "generation_failed"})
 
 
 class PublicErrorTests(unittest.TestCase):
