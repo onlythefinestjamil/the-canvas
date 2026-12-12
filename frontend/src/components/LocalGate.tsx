@@ -15,7 +15,7 @@ export function LocalGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const existing = loadSession();
     if (!existing) {
-      setReady(true);
+      queueMicrotask(() => setReady(true));
       return;
     }
     fetch("/api/browser-session", { method: "POST" })

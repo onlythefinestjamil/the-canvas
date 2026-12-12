@@ -29,7 +29,7 @@ Open http://127.0.0.1:3000 and create a local demo account. That account stays i
 
 ```bash
 npx tsc --noEmit
-npx next lint
+npx eslint .
 npx next build
 npx playwright test
 ```
