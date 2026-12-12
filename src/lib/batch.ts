@@ -1,5 +1,6 @@
 import type { ModelDef, GenSettings, GenItem, BatchCount } from '../types';
 import { generate } from './api';
+import { loadAssetUrl, persistAsset } from './assets';
 import { addHistory } from './history';
 import { incrementUsage } from './credits';
 
@@ -49,6 +50,9 @@ export async function runBatch(
       try {
         const { url } = await generate(model, prompt, settings, apiKeys);
         incrementUsage();
+        const storedLocally = await persistAsset(item.id, url);
+        const localUrl = storedLocally ? await loadAssetUrl(item.id) : null;
+        const displayUrl = localUrl || url;
         addHistory({
           id: item.id,
           prompt,
@@ -56,10 +60,11 @@ export async function runBatch(
           modelName: model.name,
           settings,
           createdAt: item.createdAt,
-          resultUrl: url,
+          resultUrl: storedLocally ? undefined : displayUrl,
           category: model.category,
+          storedLocally,
         });
-        onUpdate(item.id, { status: 'done', resultUrl: url, thumbnailUrl: url });
+        onUpdate(item.id, { status: 'done', resultUrl: displayUrl, thumbnailUrl: displayUrl, storedLocally });
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
         onUpdate(item.id, { status: 'error', error: String((err as Error).message || err) });

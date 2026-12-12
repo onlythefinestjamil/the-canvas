@@ -3,20 +3,26 @@ import type { GenItem, Settings } from '../types';
 const GALLERY_KEY = 'canvas.gallery.v1';
 const SETTINGS_KEY = 'canvas.settings.v1';
 
-/** blob: URLs die when the document reloads. Mark them instead of showing a broken image as a result. */
-export function reviveGalleryItem(item: GenItem): GenItem {
+/**
+ * blob: URLs die on reload. Drop them from localStorage and remember that the
+ * bytes, if we saved them, live in IndexedDB under the item id.
+ */
+export function galleryRecordForStorage(item: GenItem): GenItem {
   const url = item.resultUrl || '';
   const thumb = item.thumbnailUrl || '';
-  if (url.startsWith('blob:') || thumb.startsWith('blob:')) {
+  if (item.storedLocally || url.startsWith('blob:') || thumb.startsWith('blob:')) {
     return {
       ...item,
       resultUrl: undefined,
       thumbnailUrl: undefined,
-      status: 'error',
-      error: 'Preview expired after reload. Save the file before closing the app.',
+      storedLocally: true,
     };
   }
   return item;
+}
+
+export function reviveGalleryItem(item: GenItem): GenItem {
+  return galleryRecordForStorage(item);
 }
 
 export function loadGallery(): GenItem[] {
@@ -32,7 +38,8 @@ export function loadGallery(): GenItem[] {
 
 export function saveGallery(items: GenItem[]): void {
   try {
-    localStorage.setItem(GALLERY_KEY, JSON.stringify(items.slice(0, 500)));
+    const stored = items.slice(0, 500).map(galleryRecordForStorage);
+    localStorage.setItem(GALLERY_KEY, JSON.stringify(stored));
   } catch {
     /* quota — ignore */
   }

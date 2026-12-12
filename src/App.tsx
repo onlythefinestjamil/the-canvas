@@ -8,6 +8,7 @@ import PromptHistory from './components/PromptHistory';
 import { MODELS } from './lib/models';
 import { runBatch } from './lib/batch';
 import { loadGallery, saveGallery, loadSettings, saveSettings } from './lib/storage';
+import { hydrateGallery } from './lib/assets';
 import { loadUser, saveUser, logOut, upgradePlan, deleteAccount } from './lib/auth';
 import { creditsRemaining, canGenerate, resetUsage, usedThisMonth } from './lib/credits';
 import { startCheckout, planInfo } from './lib/billing';
@@ -28,7 +29,9 @@ export default function App() {
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
   useEffect(() => {
-    setItems(loadGallery());
+    const loaded = loadGallery();
+    setItems(loaded);
+    hydrateGallery(loaded).then(setItems).catch(() => {});
     setSettings(loadSettings());
     const u = loadUser();
     setUser(u);

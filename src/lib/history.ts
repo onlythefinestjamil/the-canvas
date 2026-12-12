@@ -10,9 +10,9 @@ export function loadHistory(): HistoryEntry[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.map((entry: HistoryEntry) => {
-      if (entry?.resultUrl?.startsWith('blob:')) {
+      if (entry?.resultUrl?.startsWith('blob:') || entry?.storedLocally) {
         const { resultUrl: _dead, ...rest } = entry;
-        return rest;
+        return { ...rest, storedLocally: true };
       }
       return entry;
     });

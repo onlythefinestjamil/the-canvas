@@ -173,7 +173,7 @@ Effort is the size of the change. Small: one module, no new service. Medium: a f
 
 - Remaining npm advisories need major upgrades that this pass did not take: Electron 33 to 45, electron-builder 25 to 26, Vite 5 to 8, Next 15 to 16. `electron-builder --dir` still passes on 25 with the tar 8 override. Re-test installers before those bumps. Medium, and a product risk.
 - Add a non-interactive ESLint config. Extend tests past the message envelope: checkout does not grant a paid plan, and the fallback page sends a token. Medium.
-- Persist gallery bytes instead of expiring provider URLs. Image-editor filters are still not saved and are not baked into the download. Medium.
+- Image-editor filters are still not saved and are not baked into the download. The gallery now copies bytes into IndexedDB when the provider response can be fetched. Medium for filters only.
 - If talking-head or voice cloning is in scope, add a consent step before any upload. The feature is not in the tree. Medium once scoped.
 - Add a `LICENSE` that matches Jamil's decision. Small.
 - Stop returning raw exception strings from generate and credits. Small.

@@ -53,6 +53,8 @@ export interface GenItem {
   batchIndex?: number;
   batchTotal?: number;
   adjustments?: ImageAdjustments;
+  /** Bytes live in IndexedDB under this item's id. Do not persist blob: URLs. */
+  storedLocally?: boolean;
 }
 
 export interface Settings {
@@ -77,6 +79,7 @@ export interface HistoryEntry {
   createdAt: number;
   resultUrl?: string;
   category: ModelCategory;
+  storedLocally?: boolean;
 }
 
 declare global {

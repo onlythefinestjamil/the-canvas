@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { History as HistoryIcon, X, Search, RotateCw } from 'lucide-react';
 import { searchHistory } from '../lib/history';
+import { hydrateHistory } from '../lib/assets';
 import type { HistoryEntry, GenSettings, ModelDef } from '../types';
 
 interface Props {
@@ -12,7 +13,20 @@ interface Props {
 
 export default function PromptHistory({ open, onClose, onSelect }: Props) {
   const [query, setQuery] = useState('');
-  const results = open ? searchHistory(query) : [];
+  const [results, setResults] = useState<HistoryEntry[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancel = false;
+    hydrateHistory(searchHistory(query)).then((rows) => {
+      if (!cancel) setResults(rows);
+    }).catch(() => {
+      if (!cancel) setResults(searchHistory(query));
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [open, query]);
 
   return (
     <AnimatePresence>
