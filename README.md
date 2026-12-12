@@ -19,6 +19,47 @@ Give it a text description, get back a finished video with:
 Prompt → Production Plan → Image/Video per shot → Voiceover → Audio Mix → Composite → Export
 ```
 
+## Which client you are running
+
+Three programs share this repo. Copy the matching example env file and replace every placeholder. Do not commit the copy.
+
+### Desktop studio (Electron)
+
+From the repo root:
+
+```bash
+npm ci
+npm run dev          # Vite on :5173, then Electron
+npm run lint         # tsc --noEmit
+npm test
+npx vite build
+```
+
+Provider keys are entered in Settings. They are stored with the operating system's encrypted store, not in `VITE_*` variables and not in `localStorage`. Checkout stays off until `VITE_STRIPE_PUBLISHABLE_KEY` and `VITE_CHECKOUT_ENDPOINT` are both set, and even then a plan changes only after a checkout session URL comes back.
+
+### Next.js studio
+
+See [frontend/README.md](frontend/README.md). It proxies the engine. The browser does not receive `CANVAS_API_TOKEN`.
+
+### Local engine
+
+```bash
+python -m pip install -r requirements-engine.txt   # API only, no torch
+# full local models: pip install -r requirements.txt
+cp .env.example .env   # then replace CANVAS_API_TOKEN
+export CANVAS_API_TOKEN=replace-with-a-long-random-string
+python web_ui.py       # http://127.0.0.1:8787
+```
+
+`CANVAS_MOCK=1` skips weights and writes a tiny black MP4. `CANVAS_MODEL_DIR`, `CANVAS_OUTPUT_DIR`, and `CANVAS_TEMP_DIR` override `./models`, `./outputs`, and `./temp`.
+
+```bash
+python -m unittest discover -s tests -v
+bash download_models.sh
+```
+
+Docker Compose publishes `127.0.0.1:8787` and `127.0.0.1:3000` only. It reads `CANVAS_API_TOKEN` from the environment or from `.env` and passes that value to both services.
+
 ## Models (all Apache 2.0 / MIT, no patent issues)
 
 | Capability | Model | License | Runs locally? |
