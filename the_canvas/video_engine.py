@@ -6,9 +6,9 @@ Local: Wan 2.2 T2V-A14B (Apache 2.0) with CPU offloading via 128GB RAM
 API:   fal.ai Wan 2.2 endpoint (optional fallback for speed)
 """
 import os
-import time
 import subprocess
-from typing import Optional
+import time
+
 from rich.console import Console
 
 console = Console()
@@ -68,7 +68,7 @@ class VideoEngine:
                 torch_dtype=torch.bfloat16,
             )
         else:
-            console.print(f"[yellow]Downloading Wan 2.2 from HuggingFace...[/yellow]")
+            console.print("[yellow]Downloading Wan 2.2 from HuggingFace...[/yellow]")
             self._pipe = AutoPipelineForText2Video.from_pretrained(
                 repo_id,
                 torch_dtype=torch.bfloat16,
@@ -126,8 +126,8 @@ class VideoEngine:
         height: int = 720,
         num_frames: int = 81,
         num_inference_steps: int = 30,
-        seed: Optional[int] = None,
-        image_path: Optional[str] = None,
+        seed: int | None = None,
+        image_path: str | None = None,
         quality: str = "high",  # "high" (Wan) | "fast" (LTX)
         fallback_to_api: bool = True,
     ) -> str:
@@ -172,19 +172,22 @@ class VideoEngine:
             console.print(f"[cyan]  {width}x{height}, {num_frames} frames, {quality} quality[/cyan]")
 
             # Build kwargs
-            kwargs = dict(
-                prompt=prompt,
-                width=width,
-                height=height,
-                num_frames=num_frames,
-                num_inference_steps=num_inference_steps,
-                generator=generator,
-            )
+            kwargs = {
+                "prompt": prompt,
+                "width": width,
+                "height": height,
+                "num_frames": num_frames,
+                "num_inference_steps": num_inference_steps,
+                "generator": generator,
+            }
 
             if image_path and os.path.exists(image_path):
                 kwargs["image"] = image_path
 
-            result = self._pipe(**kwargs)
+            pipe = self._pipe
+            if pipe is None:
+                raise RuntimeError("Video pipeline is not loaded.")
+            result = pipe(**kwargs)
             video = result.frames[0]
 
             # Save as MP4
@@ -263,7 +266,7 @@ class VideoEngine:
             "aspect_ratio": f"{width}:{height}",
         }
 
-        console.print(f"[cyan]Generating via fal.ai API (Wan 2.2)...[/cyan]")
+        console.print("[cyan]Generating via fal.ai API (Wan 2.2)...[/cyan]")
         start = time.time()
         response = requests.post(
             "https://fal.run/fal-ai/wan-video/text-to-video",

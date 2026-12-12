@@ -1,7 +1,6 @@
 """Request checks and log lines that never include prompts or secrets."""
 import json
 import re
-from typing import Optional
 
 MAX_DESCRIPTION = 4000
 MAX_BODY_BYTES = 64_000
@@ -19,7 +18,7 @@ _BANNED_LOG_KEYS = {
 }
 
 
-def body_size_error(content_length: Optional[str], actual_bytes: Optional[int] = None) -> Optional[str]:
+def body_size_error(content_length: str | None, actual_bytes: int | None = None) -> str | None:
     """Reject a declared or actual body over the limit, including a missing or junk length."""
     if content_length is not None and content_length != "":
         try:
@@ -38,7 +37,7 @@ def generation_error(
     quality: object,
     voice: object,
     captions: object,
-) -> Optional[str]:
+) -> str | None:
     if not isinstance(description, str) or not description.strip():
         return "need_description"
     if len(description) > MAX_DESCRIPTION:
@@ -83,7 +82,7 @@ def public_error(exc: BaseException) -> str:
 
 
 def log_event(event: str, **fields: object) -> None:
-    payload = {"event": event}
+    payload: dict[str, object] = {"event": event}
     for key, value in fields.items():
         if key in _BANNED_LOG_KEYS:
             continue

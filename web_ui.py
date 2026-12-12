@@ -10,22 +10,27 @@ Endpoints:
   POST /api/generate      — REST generation (alternative to WebSocket)
   WS   /ws                — Real-time generation with progress
 """
-import os
-import json
 import asyncio
+import json
+import os
 import threading
 from pathlib import Path
-from typing import Optional
 
 from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from rich.console import Console
-
 from the_canvas.auth_token import TICKET_TTL_S, expected_token, mint_ticket, token_ok
 from the_canvas.credit_tracker import public_credit_entry
-from the_canvas.http_guard import MAX_BODY_BYTES, body_size_error, client_code, generation_error, log_event, public_error
+from the_canvas.http_guard import (
+    MAX_BODY_BYTES,
+    body_size_error,
+    client_code,
+    generation_error,
+    log_event,
+    public_error,
+)
 from the_canvas.messages import progress_envelope
 from the_canvas.mock_render import mock_enabled
 from the_canvas.rate_limit import SlidingWindow, rate_subject
@@ -66,7 +71,7 @@ generation_limiter = SlidingWindow(_limit_per_minute(), 60.0)
 session_limiter = SlidingWindow(max(_limit_per_minute() * 4, 20), 60.0)
 
 
-def require_token(authorization: Optional[str]) -> None:
+def require_token(authorization: str | None) -> None:
     if token_ok(authorization):
         return
     if not expected_token():
@@ -91,7 +96,7 @@ def _too_many(kind: str) -> HTTPException:
 # ─── Globals ───
 pipeline = None
 router = None
-connected_websockets = []
+connected_websockets: list[WebSocket] = []
 
 
 def get_pipeline():
@@ -105,8 +110,8 @@ def get_pipeline():
 def get_router():
     global router
     if router is None:
-        from the_canvas.model_router import ModelRouter
         from the_canvas.config import CanvasConfig
+        from the_canvas.model_router import ModelRouter
         cfg = CanvasConfig.load("config.yaml")
         router = ModelRouter(cfg)
     return router
@@ -118,7 +123,7 @@ class GenerateRequest(BaseModel):
     quality: str = "high"
     voice: str = "af_heart"
     voiceover: bool = True
-    captions: Optional[str] = None
+    captions: str | None = None
 
 
 # ─── Routes ───
@@ -160,21 +165,21 @@ async def create_session(request: Request):
 
 
 @app.get("/api/status")
-async def status(authorization: Optional[str] = Header(default=None)):
+async def status(authorization: str | None = Header(default=None)):
     require_token(authorization)
     r = get_router()
     return JSONResponse(r.status())
 
 
 @app.get("/api/models")
-async def list_models(capability: Optional[str] = None, authorization: Optional[str] = Header(default=None)):
+async def list_models(capability: str | None = None, authorization: str | None = Header(default=None)):
     require_token(authorization)
     r = get_router()
     return JSONResponse(r.list_available_models(capability))
 
 
 @app.get("/api/credits")
-async def credits(authorization: Optional[str] = Header(default=None)):
+async def credits(authorization: str | None = Header(default=None)):
     require_token(authorization)
     try:
         p = get_pipeline()
@@ -194,7 +199,7 @@ async def credits(authorization: Optional[str] = Header(default=None)):
 async def generate_rest(
     req: GenerateRequest,
     request: Request,
-    authorization: Optional[str] = Header(default=None),
+    authorization: str | None = Header(default=None),
 ):
     """REST API generation (no WebSocket — for programmatic use)."""
     require_token(authorization)
@@ -229,8 +234,8 @@ async def generate_rest(
 @app.get("/api/output/{filename}")
 async def get_output(
     filename: str,
-    authorization: Optional[str] = Header(default=None),
-    token: Optional[str] = None,
+    authorization: str | None = Header(default=None),
+    token: str | None = None,
 ):
     """Serve generated output files. Query token is for the local fallback page's video tag."""
     require_token(authorization or (f"Bearer {token}" if token else None))

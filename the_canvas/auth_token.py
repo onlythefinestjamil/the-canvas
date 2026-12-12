@@ -10,7 +10,6 @@ import hmac
 import os
 import secrets
 import time
-from typing import Optional
 
 TICKET_TTL_S = 120
 
@@ -26,7 +25,7 @@ def _strip_bearer(presented: str) -> str:
     return got
 
 
-def master_token_ok(presented: Optional[str]) -> bool:
+def master_token_ok(presented: str | None) -> bool:
     """True only for the raw install secret. Tickets do not pass."""
     expected = expected_token()
     if not expected or presented is None:
@@ -37,7 +36,7 @@ def master_token_ok(presented: Optional[str]) -> bool:
     return secrets.compare_digest(got, expected)
 
 
-def mint_ticket(ttl_s: int = TICKET_TTL_S, now: Optional[float] = None) -> str:
+def mint_ticket(ttl_s: int = TICKET_TTL_S, now: float | None = None) -> str:
     """HMAC ticket. The master secret is the key and is not embedded."""
     expected = expected_token()
     if not expected:
@@ -52,7 +51,7 @@ def mint_ticket(ttl_s: int = TICKET_TTL_S, now: Optional[float] = None) -> str:
     return f"{body}.{sig}"
 
 
-def ticket_ok(presented: Optional[str], now: Optional[float] = None) -> bool:
+def ticket_ok(presented: str | None, now: float | None = None) -> bool:
     expected = expected_token()
     if not expected or presented is None:
         return False
@@ -79,7 +78,7 @@ def ticket_ok(presented: Optional[str], now: Optional[float] = None) -> bool:
     return exp >= int(current)
 
 
-def token_ok(presented: Optional[str], now: Optional[float] = None) -> bool:
+def token_ok(presented: str | None, now: float | None = None) -> bool:
     """Accept the master secret (server-to-server) or an unexpired ticket."""
     if master_token_ok(presented):
         return True

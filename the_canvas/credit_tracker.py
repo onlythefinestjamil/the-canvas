@@ -3,10 +3,8 @@ Credit Tracker — logs the cost of every generation.
 Local models are free ($0.00). API fallbacks cost money.
 """
 import json
-import os
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 
 class CreditTracker:
@@ -19,7 +17,7 @@ class CreditTracker:
 
     def _load(self) -> list:
         if self.log_path.exists():
-            with open(self.log_path, "r") as f:
+            with open(self.log_path) as f:
                 return json.load(f)
         return []
 
@@ -36,7 +34,7 @@ class CreditTracker:
         prompt: str = "",
         output_path: str = "",
         duration_s: float = 0.0,
-        metadata: Optional[dict] = None,
+        metadata: dict | None = None,
     ):
         """Log a generation event."""
         entry = {

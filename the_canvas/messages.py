@@ -1,8 +1,7 @@
 """WebSocket payload shapes shared by the server and tests."""
-from typing import Optional
 
 
-def progress_envelope(status: str, message: str = "", data: Optional[dict] = None) -> dict:
+def progress_envelope(status: str, message: str = "", data: dict | None = None) -> dict:
     """Completion and failure use their own types. The UI treats type done/error as terminal."""
     if status == "done":
         msg_type = "done"

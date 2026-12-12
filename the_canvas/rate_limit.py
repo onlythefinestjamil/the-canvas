@@ -1,12 +1,10 @@
 """In-memory sliding window. No third-party imports."""
 import time
-from typing import Optional
-
 
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
-def rate_subject(peer: Optional[str], claimed: Optional[str]) -> str:
+def rate_subject(peer: str | None, claimed: str | None) -> str:
     """Use a claimed client id only when the peer is the local proxy."""
     host = (peer or "unknown").strip() or "unknown"
     if host in LOOPBACK and claimed:
@@ -26,7 +24,7 @@ class SlidingWindow:
         self.window_s = window_s
         self._hits: dict[str, list[float]] = {}
 
-    def allow(self, key: str, now: Optional[float] = None) -> bool:
+    def allow(self, key: str, now: float | None = None) -> bool:
         moment = time.monotonic() if now is None else now
         start = moment - self.window_s
         recent = [t for t in self._hits.get(key, []) if t > start]

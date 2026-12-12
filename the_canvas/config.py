@@ -2,10 +2,10 @@
 Configuration loader — reads config.yaml, resolves paths, validates setup.
 """
 import os
-import yaml
-from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Optional
+from pathlib import Path
+
+import yaml
 
 from .paths import model_folder, resolve_dir
 
@@ -41,7 +41,7 @@ class CanvasConfig:
         if not path.exists():
             raise FileNotFoundError(f"Config file not found: {config_path}")
 
-        with open(path, "r") as f:
+        with open(path) as f:
             data = yaml.safe_load(f)
 
         return cls(

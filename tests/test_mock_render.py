@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from the_canvas.mock_render import mock_enabled, write_placeholder
+from the_canvas.mock_render import mock_enabled
 from the_canvas.pipeline import CanvasPipeline
 
 

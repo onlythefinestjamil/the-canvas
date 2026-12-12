@@ -11,8 +11,7 @@ Handles:
 import os
 import subprocess
 import tempfile
-from pathlib import Path
-from typing import Optional, List
+
 from rich.console import Console
 
 console = Console()
@@ -30,11 +29,11 @@ class Compositor:
         self.default_format = config.compositor.get("default_format", "mp4")
         self.default_codec = config.compositor.get("default_codec", "h264")
 
-    def _run_ffmpeg(self, args: List[str], desc: str = ""):
+    def _run_ffmpeg(self, args: list[str], desc: str = ""):
         """Run an FFmpeg command with error handling."""
-        cmd = [self.ffmpeg] + args
+        cmd = [self.ffmpeg, *args]
         console.print(f"[cyan]FFmpeg: {desc}...[/cyan]")
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = subprocess.run(cmd, check=False, capture_output=True, text=True)
         if result.returncode != 0:
             console.print(f"[red]FFmpeg error: {result.stderr[-500:]}[/red]")
             raise RuntimeError(f"FFmpeg failed: {result.stderr[-300:]}")
@@ -66,11 +65,13 @@ class Compositor:
         w, h = self.default_resolution.split("x")
 
         self._run_ffmpeg(
-            [
-                "-y", "-loop", "1", "-i", image_path,
-                "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase,"
-                       f"crop={w}:{h},"
-                       f"zoompan=z='min(zoom+0.0015,{zoom})':d={int(duration_s*fps)}:s={w}x{h}:fps={fps}",
+                [
+                    "-y", "-loop", "1", "-i", image_path,
+                    "-vf", (
+                        f"scale={w}:{h}:force_original_aspect_ratio=increase,"
+                        f"crop={w}:{h},"
+                        f"zoompan=z='min(zoom+0.0015,{zoom})':d={int(duration_s*fps)}:s={w}x{h}:fps={fps}"
+                    ),
                 "-t", str(duration_s),
                 "-c:v", "libx264", "-pix_fmt", "yuv420p",
                 "-r", str(fps),
@@ -81,7 +82,7 @@ class Compositor:
         console.print(f"[green]✓ Image→video: {output_path}[/green]")
         return output_path
 
-    def concat_videos(self, video_paths: List[str], output_path: str) -> str:
+    def concat_videos(self, video_paths: list[str], output_path: str) -> str:
         """
         Concatenate multiple video clips into one.
 
@@ -99,27 +100,23 @@ class Compositor:
             return output_path
 
         # Create concat list file
-        temp_list = tempfile.NamedTemporaryFile(
-            mode="w", suffix=".txt", delete=False, dir=self.config.temp_dir
-        )
-        for path in video_paths:
-            # FFmpeg concat demuxer requires absolute paths
-            abs_path = os.path.abspath(path)
-            temp_list.write(f"file '{abs_path}'\n")
-        temp_list.close()
-
+        fd, list_name = tempfile.mkstemp(suffix=".txt", dir=self.config.temp_dir)
         try:
+            with os.fdopen(fd, "w", encoding="utf-8") as temp_list:
+                for path in video_paths:
+                    abs_path = os.path.abspath(path)
+                    temp_list.write(f"file '{abs_path}'\n")
             self._run_ffmpeg(
                 [
                     "-y", "-f", "concat", "-safe", "0",
-                    "-i", temp_list.name,
+                    "-i", list_name,
                     "-c", "copy",
                     output_path,
                 ],
                 desc=f"Concat {len(video_paths)} clips",
             )
         finally:
-            os.unlink(temp_list.name)
+            os.unlink(list_name)
 
         console.print(f"[green]✓ Concatenated {len(video_paths)} clips → {output_path}[/green]")
         return output_path
@@ -127,7 +124,7 @@ class Compositor:
     def mix_audio(
         self,
         video_path: str,
-        audio_paths: List[tuple],
+        audio_paths: list[tuple],
         output_path: str,
         duck_factor: float = 0.3,  # Lower music volume under voiceover
     ) -> str:
@@ -158,7 +155,7 @@ class Compositor:
 
         has_voiceover = any(t == "voiceover" for _, t in audio_paths)
 
-        for i, (path, track_type) in enumerate(audio_paths):
+        for i, (_path, track_type) in enumerate(audio_paths):
             if track_type == "voiceover":
                 # Voiceover at full volume
                 filters.append(f"[{input_idx}:a]volume=1.0[a{i}]")
@@ -236,7 +233,7 @@ class Compositor:
         self,
         video_path: str,
         output_path: str,
-        codec: Optional[str] = None,
+        codec: str | None = None,
         quality: str = "high",  # "high" | "medium" | "web"
     ) -> str:
         """

@@ -4,7 +4,6 @@ The pipeline does not ask this router where to run. Generation stays on the
 local pipeline, or on the mock file when CANVAS_MOCK is set. fal.ai, Replicate,
 and RunPod are named in the catalog and are not called.
 """
-from typing import Optional
 
 
 class ModelRouter:
@@ -134,7 +133,7 @@ class ModelRouter:
             },
         }
 
-    def list_available_models(self, capability: Optional[str] = None) -> dict:
+    def list_available_models(self, capability: str | None = None) -> dict:
         """List all available models, optionally filtered by capability."""
         if capability:
             return {capability: self.models.get(capability, {})}

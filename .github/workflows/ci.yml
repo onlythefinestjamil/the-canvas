@@ -76,6 +76,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install pyyaml rich coverage
+      - run: python -m pip install pyyaml rich coverage ruff==0.17.7 mypy==2.4.1
+      - run: python -m ruff check the_canvas web_ui.py main.py tests
+      - run: python -m mypy
       - run: python -m coverage run --source=the_canvas -m unittest discover -s tests -t .
       - run: python -m coverage report

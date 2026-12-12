@@ -1,0 +1,22 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["the_canvas", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "C4", "PLW", "ISC", "EXE"]
+# BLE001: the engine boundary catches Exception and turns it into a client code.
+# PLW0603: web_ui keeps lazy singletons for the pipeline and the router.
+ignore = ["BLE001", "PLW0603"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["the_canvas", "web_ui.py", "main.py", "tests"]
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+pretty = false

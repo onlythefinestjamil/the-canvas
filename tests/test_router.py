@@ -1,10 +1,11 @@
 import unittest
+from typing import ClassVar
 
 from the_canvas.model_router import ModelRouter
 
 
 class Config:
-    api = {}
+    api: ClassVar[dict[str, object]] = {}
 
 
 class RouterCatalogTests(unittest.TestCase):

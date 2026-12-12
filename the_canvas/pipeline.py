@@ -5,20 +5,19 @@ Prompt → Plan → Image/Video per shot → Voiceover → Audio mix → Composi
 """
 import os
 import time
-from pathlib import Path
-from typing import Optional
-from rich.console import Console
-from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
 
-from .config import CanvasConfig
-from .paths import project_slug
-from .credit_tracker import CreditTracker
-from .prompt_parser import parse_prompt, plan_to_text, ProductionPlan
-from .image_engine import ImageEngine
-from .video_engine import VideoEngine
+from rich.console import Console
+from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
+
 from .audio_engine import AudioEngine
 from .compositor import Compositor
+from .config import CanvasConfig
+from .credit_tracker import CreditTracker
+from .image_engine import ImageEngine
 from .mock_render import mock_enabled, write_placeholder
+from .paths import project_slug
+from .prompt_parser import ProductionPlan, parse_prompt, plan_to_text
+from .video_engine import VideoEngine
 
 console = Console()
 
@@ -41,11 +40,11 @@ class CanvasPipeline:
     def create(
         self,
         description: str,
-        output_path: Optional[str] = None,
+        output_path: str | None = None,
         quality: str = "high",
         voice: str = "af_heart",
         include_voiceover: bool = True,
-        caption_style: Optional[str] = None,
+        caption_style: str | None = None,
     ) -> str:
         """
         Create a complete video from a text description.
@@ -126,7 +125,9 @@ class CanvasPipeline:
                             fallback_to_api=True,
                         )
                     except Exception as e:
-                        console.print(f"[yellow]Video gen failed for shot {shot.id}, falling back to image→video: {e}[/yellow]")
+                        console.print(
+                            f"[yellow]Video gen failed for shot {shot.id}, falling back to image→video: {e}[/yellow]"
+                        )
                         img_path = os.path.join(project_dir, f"shot_{shot.id:03d}.png")
                         self.image_engine.generate(
                             prompt=shot.visual_prompt,
@@ -198,7 +199,7 @@ class CanvasPipeline:
 
         # ── Done ──
         total_elapsed = time.time() - total_start
-        console.print(f"\n[bold green]✓ The Canvas — Complete![/bold green]")
+        console.print("\n[bold green]✓ The Canvas — Complete![/bold green]")
         console.print(f"[green]  Output: {output_path}[/green]")
         console.print(f"[green]  Time: {total_elapsed:.1f}s[/green]")
         console.print(f"\n{self.credits.summary()}")
