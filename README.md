@@ -56,7 +56,8 @@ pip install kokoro
 pip install huggingface_hub[cli]
 huggingface-cli download Wan-AI/Wan2.2-T2V-A14B --local-dir models/Wan-AI_Wan2.2-T2V-A14B
 huggingface-cli download Wan-AI/Wan2.2-TI2V-5B --local-dir models/Wan-AI_Wan2.2-TI2V-5B
-# FLUX.2 Klein, LTX-2.3, Kokoro — same pattern
+# FLUX.2 Klein, LTX-2.3, Kokoro — same pattern: models/<org>_<repo>
+# Or: bash download_models.sh
 # Another disk: set CANVAS_MODEL_DIR to that path (no drive letter is assumed)
 
 # 5. Edit config.yaml only if you want a path other than ./models, ./outputs, ./temp

@@ -7,7 +7,7 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .paths import resolve_dir
+from .paths import model_folder, resolve_dir
 
 
 @dataclass
@@ -60,7 +60,5 @@ class CanvasConfig:
             Path(d).mkdir(parents=True, exist_ok=True)
 
     def model_path(self, repo_id: str) -> str:
-        """Get local path for a model repo."""
-        # Convert HF repo ID to folder name
-        folder = repo_id.replace("/", "_")
-        return os.path.join(self.model_dir, folder)
+        """Get local path for a model repo. Folder name matches the download scripts."""
+        return os.path.join(self.model_dir, model_folder(repo_id))

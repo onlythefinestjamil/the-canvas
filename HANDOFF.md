@@ -80,7 +80,7 @@ python main.py "30-second promo for a junk hauling business"
 python -m unittest tests.test_messages tests.test_paths
 ```
 
-`requirements.txt` now includes FastAPI, uvicorn, and websockets. It still does not include kokoro, openai, or numpy. A dry-run on this machine resolved torch 2.15.0 and the NVIDIA CUDA 13 wheels. That install was not performed. `config.yaml` no longer points at `H:`. `setup.ps1` and `download_models.sh` still download into `H:/models/<short name>`, while `CanvasConfig.model_path` looks for `<model_dir>/<org>_<repo>`. A finished download is still invisible to the loader.
+`requirements.txt` now includes FastAPI, uvicorn, and websockets. It still does not include kokoro, openai, or numpy. A dry-run on this machine resolved torch 2.15.0 and the NVIDIA CUDA 13 wheels. That install was not performed. `config.yaml`, `setup.ps1`, and `download_models.sh` use `./models` (or `CANVAS_MODEL_DIR`) and the folder name `org_repo`, which is what `model_folder` loads.
 
 `web/index.html` still opens `/ws` and sends a generate message with no `token`. The server now rejects that, so the fallback page cannot start a job.
 
@@ -172,7 +172,6 @@ Effort is the size of the change. Small: one module, no new service. Medium: a f
 ### P1 — should fix on the chosen product
 
 - Send `token` from `web/index.html`, or stop serving that page as a generator. Small.
-- Align `setup.ps1` and `download_models.sh` folder names with `CanvasConfig.model_path`, and stop telling those scripts to use `H:` only. Small.
 - Declare kokoro, openai, and numpy, or stop importing them. Small.
 - Upgrade `tar`, `cross-spawn`, and PostCSS where the fix is non-breaking. Electron 33 and Vite 5 are high advisories; a major bump needs a smoke test. Medium.
 - Add a non-interactive ESLint config. Extend tests past the message envelope: checkout does not grant a paid plan, and the fallback page sends a token. Medium.

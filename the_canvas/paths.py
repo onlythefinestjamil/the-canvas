@@ -4,6 +4,13 @@ import re
 from typing import Optional
 
 
+def model_folder(repo_id: str) -> str:
+    """Directory name for a Hugging Face repo. Must match the download scripts."""
+    cleaned = (repo_id or "").replace("\\", "/").strip().strip("/")
+    folder = re.sub(r"[^A-Za-z0-9._-]+", "_", cleaned.replace("/", "_")).strip("._")
+    return (folder[:120] or "model")
+
+
 def project_slug(title: str) -> str:
     """Filesystem-safe project name. Always returns a non-empty slug."""
     cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", title or "").strip("_")

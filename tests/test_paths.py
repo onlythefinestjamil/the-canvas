@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from the_canvas.paths import project_slug, resolve_dir
+from the_canvas.paths import model_folder, project_slug, resolve_dir
 
 
 class ProjectSlugTests(unittest.TestCase):
@@ -21,6 +21,17 @@ class ProjectSlugTests(unittest.TestCase):
         output_path = os.path.join("outputs", "custom.mp4")
         self.assertTrue(slug)
         self.assertTrue(output_path)
+
+
+class ModelFolderTests(unittest.TestCase):
+    def test_matches_download_layout(self):
+        self.assertEqual(model_folder("Wan-AI/Wan2.2-T2V-A14B"), "Wan-AI_Wan2.2-T2V-A14B")
+        self.assertEqual(model_folder("black-forest-labs/FLUX.2-Klein-4B"), "black-forest-labs_FLUX.2-Klein-4B")
+        self.assertEqual(model_folder("hexgrad/Kokoro-82M"), "hexgrad_Kokoro-82M")
+
+    def test_empty_repo(self):
+        self.assertEqual(model_folder(""), "model")
+        self.assertEqual(model_folder("///"), "model")
 
 
 class ResolveDirTests(unittest.TestCase):
