@@ -8,6 +8,7 @@ const modelDir = path.join(repoRoot, ".e2e-models");
 
 export default defineConfig({
   testDir: "./e2e",
+  testMatch: "studio.spec.ts",
   timeout: 60_000,
   use: { baseURL: "http://127.0.0.1:3000" },
   webServer: [

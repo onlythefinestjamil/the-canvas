@@ -68,6 +68,25 @@ jobs:
           CI: "true"
           NEXT_TELEMETRY_DISABLED: "1"
 
+  electron-smoke:
+    name: Electron smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: npm ci
+      - run: npx vite build
+      - run: npm ci
+        working-directory: frontend
+      - run: xvfb-run -a npx playwright test -c electron.playwright.config.ts
+        working-directory: frontend
+        env:
+          CI: "true"
+
   python:
     name: Python unit tests
     runs-on: ubuntu-latest
