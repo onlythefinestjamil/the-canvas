@@ -12,7 +12,9 @@ class MockFlagTests(unittest.TestCase):
         self.assertTrue(mock_enabled("1"))
         self.assertTrue(mock_enabled("true"))
         self.assertFalse(mock_enabled(""))
+        self.assertTrue(mock_enabled("YES"))
         self.assertFalse(mock_enabled("0"))
+        self.assertFalse(mock_enabled("no"))
 
 
 class MockPipelineTests(unittest.TestCase):

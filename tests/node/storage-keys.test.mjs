@@ -60,6 +60,19 @@ test('new keys are written only through the safeStorage IPC', async () => {
   assert.equal((storage.getItem(SETTINGS_KEY) || '').includes('entered-key'), false);
 });
 
+test('a failed safeStorage write keeps the legacy copy for the next attempt', async () => {
+  storage.setItem(SETTINGS_KEY, JSON.stringify({ apiKeys: { openai: 'keep-until-saved' }, theme: 'dark' }));
+  globalThis.window = {
+    canvasAPI: {
+      loadProviderKeys: async () => ({ ok: true, keys: {} }),
+      saveProviderKeys: async () => ({ ok: false, reason: 'unavailable' }),
+    },
+  };
+  const settings = await loadSettingsSecure();
+  assert.equal(settings.apiKeys.openai, 'keep-until-saved');
+  assert.match(storage.getItem(SETTINGS_KEY) || '', /keep-until-saved/);
+});
+
 test('without safeStorage, leftover plaintext keys are removed', async () => {
   storage.setItem(SETTINGS_KEY, JSON.stringify({ apiKeys: { openai: 'leftover-key' }, theme: 'dark' }));
   globalThis.window = {};

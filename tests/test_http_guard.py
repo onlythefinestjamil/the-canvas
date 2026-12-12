@@ -15,6 +15,8 @@ from the_canvas.http_guard import (
 class ValidationTests(unittest.TestCase):
     def test_accepts_a_normal_request(self):
         self.assertIsNone(generation_error("a short film", "high", "af_heart", None))
+        self.assertIsNone(generation_error("a short film", "fast", "af_heart", ""))
+        self.assertIsNone(generation_error("a short film", "fast", "af_heart", "hud"))
 
     def test_rejects_empty_long_and_bad_voice(self):
         self.assertEqual(generation_error("  ", "high", "af_heart", None), "need_description")

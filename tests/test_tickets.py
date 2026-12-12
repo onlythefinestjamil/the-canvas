@@ -33,6 +33,14 @@ class TicketTests(unittest.TestCase):
         tampered = ticket[:-1] + ("a" if ticket[-1] != "a" else "b")
         self.assertFalse(ticket_ok(tampered, now=1_700_000_000))
 
+    def test_garbage_tickets_fail(self):
+        now = 1_700_000_000
+        self.assertFalse(ticket_ok("", now=now))
+        self.assertFalse(ticket_ok("not-a-ticket", now=now))
+        self.assertFalse(ticket_ok("@@@.abcd", now=now))
+        self.assertFalse(ticket_ok(None, now=now))
+        self.assertFalse(token_ok("Bearer "))
+
     def test_unset_secret_refuses_tickets(self):
         os.environ["CANVAS_API_TOKEN"] = ""
         self.assertFalse(token_ok("Bearer test-token-value"))
