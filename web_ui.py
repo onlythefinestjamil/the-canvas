@@ -14,7 +14,6 @@ import os
 import json
 import asyncio
 import threading
-import traceback
 from pathlib import Path
 from typing import Optional
 
@@ -26,7 +25,7 @@ from rich.console import Console
 
 from the_canvas.auth_token import TICKET_TTL_S, expected_token, mint_ticket, token_ok
 from the_canvas.credit_tracker import public_credit_entry
-from the_canvas.http_guard import MAX_BODY_BYTES, generation_error, log_event, public_error
+from the_canvas.http_guard import MAX_BODY_BYTES, body_size_error, generation_error, log_event, public_error
 from the_canvas.messages import progress_envelope
 from the_canvas.mock_render import mock_enabled
 from the_canvas.rate_limit import SlidingWindow, rate_subject
@@ -120,13 +119,13 @@ class GenerateRequest(BaseModel):
 # ─── Routes ───
 @app.middleware("http")
 async def limit_request_body(request: Request, call_next):
-    raw_length = request.headers.get("content-length")
-    if raw_length:
-        try:
-            if int(raw_length) > MAX_BODY_BYTES:
-                return JSONResponse({"error": "Request is too large."}, status_code=413)
-        except ValueError:
-            return JSONResponse({"error": "Request is too large."}, status_code=400)
+    problem = body_size_error(request.headers.get("content-length"))
+    if problem:
+        return JSONResponse({"error": problem}, status_code=413)
+    if request.method in {"POST", "PUT", "PATCH"}:
+        body = await request.body()
+        if body_size_error(None, len(body)):
+            return JSONResponse({"error": "Request is too large."}, status_code=413)
     return await call_next(request)
 
 
@@ -286,8 +285,8 @@ async def websocket_endpoint(ws: WebSocket):
     except WebSocketDisconnect:
         if ws in connected_websockets:
             connected_websockets.remove(ws)
-    except Exception as e:
-        console.print(f"[red]WebSocket error: {e}[/red]")
+    except Exception:
+        log_event("websocket", status="error")
         if ws in connected_websockets:
             connected_websockets.remove(ws)
 
@@ -323,7 +322,7 @@ async def _run_generation(ws, description, quality, voice, include_voiceover, ca
                 caption_style=caption_style,
             )
 
-            send("done", f"Complete: {output}", {"output_path": output})
+            send("done", "Complete", {"output_path": output})
 
         except Exception as e:
             send("error", public_error(e))

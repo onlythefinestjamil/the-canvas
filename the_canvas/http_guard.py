@@ -19,6 +19,20 @@ _BANNED_LOG_KEYS = {
 }
 
 
+def body_size_error(content_length: Optional[str], actual_bytes: Optional[int] = None) -> Optional[str]:
+    """Reject a declared or actual body over the limit, including a missing or junk length."""
+    if content_length is not None and content_length != "":
+        try:
+            declared = int(content_length)
+        except ValueError:
+            return "Request is too large."
+        if declared < 0 or declared > MAX_BODY_BYTES:
+            return "Request is too large."
+    if actual_bytes is not None and actual_bytes > MAX_BODY_BYTES:
+        return "Request is too large."
+    return None
+
+
 def generation_error(
     description: object,
     quality: object,

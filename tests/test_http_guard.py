@@ -2,7 +2,7 @@ import io
 import unittest
 from contextlib import redirect_stdout
 
-from the_canvas.http_guard import generation_error, log_event, public_error
+from the_canvas.http_guard import MAX_BODY_BYTES, body_size_error, generation_error, log_event, public_error
 
 
 class ValidationTests(unittest.TestCase):
@@ -15,6 +15,15 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("quality", generation_error("ok", "ultra", "af_heart", None))
         self.assertIn("voice", generation_error("ok", "fast", "bad voice", None))
         self.assertIn("caption", generation_error("ok", "fast", "af_heart", "neon"))
+
+
+class BodySizeTests(unittest.TestCase):
+    def test_rejects_undeclared_and_oversized_bodies(self):
+        self.assertIsNone(body_size_error(None, 10))
+        self.assertIsNone(body_size_error(str(MAX_BODY_BYTES), MAX_BODY_BYTES))
+        self.assertEqual(body_size_error("nope"), "Request is too large.")
+        self.assertEqual(body_size_error(None, MAX_BODY_BYTES + 1), "Request is too large.")
+        self.assertEqual(body_size_error("-1"), "Request is too large.")
 
 
 class PublicErrorTests(unittest.TestCase):
