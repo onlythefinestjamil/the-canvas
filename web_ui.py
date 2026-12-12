@@ -18,14 +18,16 @@ import traceback
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from rich.console import Console
 
-from the_canvas.auth_token import expected_token, token_ok
+from the_canvas.auth_token import TICKET_TTL_S, expected_token, mint_ticket, token_ok
+from the_canvas.credit_tracker import public_credit_entry
 from the_canvas.messages import progress_envelope
+from the_canvas.rate_limit import SlidingWindow, rate_subject
 
 console = Console()
 app = FastAPI(title="The Canvas", version="0.1.0")
@@ -49,12 +51,36 @@ app.add_middleware(
 )
 
 
+def _limit_per_minute() -> int:
+    raw = os.environ.get("CANVAS_RATE_LIMIT_PER_MINUTE", "8").strip()
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 8
+    return value if value > 0 else 8
+
+
+# Generation and session minting share a process-local window.
+generation_limiter = SlidingWindow(_limit_per_minute(), 60.0)
+session_limiter = SlidingWindow(max(_limit_per_minute() * 4, 20), 60.0)
+
+
 def require_token(authorization: Optional[str]) -> None:
     if token_ok(authorization):
         return
     if not expected_token():
         raise HTTPException(status_code=401, detail="CANVAS_API_TOKEN is not set. Generation is refused.")
     raise HTTPException(status_code=401, detail="Missing or invalid bearer token.")
+
+
+def _peer(request: Request) -> str:
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def _too_many(kind: str) -> HTTPException:
+    return HTTPException(status_code=429, detail=f"Too many {kind} requests. Wait a minute and try again.")
 
 # ─── Globals ───
 pipeline = None
@@ -98,20 +124,34 @@ async def index():
     return HTMLResponse("<h1>The Canvas — API running. Frontend at :3000</h1>")
 
 
+@app.post("/api/session")
+async def create_session(request: Request):
+    """Short-lived ticket for the fallback page. This is not CANVAS_API_TOKEN."""
+    if not expected_token():
+        raise HTTPException(status_code=401, detail="CANVAS_API_TOKEN is not set. Generation is refused.")
+    subject = rate_subject(_peer(request), request.headers.get("x-canvas-client"))
+    if not session_limiter.allow(f"session:{subject}"):
+        raise _too_many("session")
+    return JSONResponse({"ticket": mint_ticket(), "expires_in": TICKET_TTL_S})
+
+
 @app.get("/api/status")
-async def status():
+async def status(authorization: Optional[str] = Header(default=None)):
+    require_token(authorization)
     r = get_router()
     return JSONResponse(r.status())
 
 
 @app.get("/api/models")
-async def list_models(capability: Optional[str] = None):
+async def list_models(capability: Optional[str] = None, authorization: Optional[str] = Header(default=None)):
+    require_token(authorization)
     r = get_router()
     return JSONResponse(r.list_available_models(capability))
 
 
 @app.get("/api/credits")
-async def credits():
+async def credits(authorization: Optional[str] = Header(default=None)):
+    require_token(authorization)
     try:
         p = get_pipeline()
         return JSONResponse({
@@ -119,16 +159,23 @@ async def credits():
             "total_cost": p.credits.total_cost(),
             "total_local": p.credits.total_local(),
             "total_api": p.credits.total_api(),
-            "entries": p.credits.entries[-50:],
+            "entries": [public_credit_entry(e) for e in p.credits.entries[-50:]],
         })
-    except Exception as e:
-        return JSONResponse({"error": str(e)}, status_code=500)
+    except Exception:
+        return JSONResponse({"error": "Could not read credits."}, status_code=500)
 
 
 @app.post("/api/generate")
-async def generate_rest(req: GenerateRequest, authorization: Optional[str] = Header(default=None)):
+async def generate_rest(
+    req: GenerateRequest,
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+):
     """REST API generation (no WebSocket — for programmatic use)."""
     require_token(authorization)
+    subject = rate_subject(_peer(request), request.headers.get("x-canvas-client"))
+    if not generation_limiter.allow(f"gen:{subject}"):
+        raise _too_many("generation")
     try:
         p = get_pipeline()
         output = p.create(
@@ -174,7 +221,16 @@ async def websocket_endpoint(ws: WebSocket):
                 if not token_ok(msg.get("token")):
                     await ws.send_json(progress_envelope(
                         "error",
-                        "Unauthorized. Set CANVAS_API_TOKEN and send it as token.",
+                        "Unauthorized. The fallback page needs a session ticket, and the Next server needs CANVAS_API_TOKEN.",
+                    ))
+                    continue
+                peer = ws.client.host if ws.client else None
+                claimed = msg.get("client_key")
+                subject = rate_subject(peer, claimed if isinstance(claimed, str) else None)
+                if not generation_limiter.allow(f"gen:{subject}"):
+                    await ws.send_json(progress_envelope(
+                        "error",
+                        "Too many generation requests. Wait a minute and try again.",
                     ))
                     continue
                 await _run_generation(

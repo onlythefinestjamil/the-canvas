@@ -79,3 +79,18 @@ class CreditTracker:
             f"  API (paid): {api}\n"
             f"  Total cost: ${cost:.2f}\n"
         )
+
+
+PUBLIC_CREDIT_FIELDS = (
+    "timestamp",
+    "capability",
+    "model",
+    "backend",
+    "cost_usd",
+    "duration_seconds",
+)
+
+
+def public_credit_entry(entry: dict) -> dict:
+    """Drop prompt text and filesystem paths before a credits response."""
+    return {key: entry.get(key) for key in PUBLIC_CREDIT_FIELDS}

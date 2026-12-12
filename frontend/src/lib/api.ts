@@ -31,43 +31,47 @@ export function engineHttpBase(): string {
   return API_BASE;
 }
 
-export function websocketUrl(): string {
-  const explicit = process.env.NEXT_PUBLIC_WS_URL;
-  if (explicit) {
-    if (explicit.startsWith("ws://") || explicit.startsWith("wss://")) {
-      return `${explicit.replace(/\/$/, "")}/ws`;
-    }
-    const protocol = typeof window !== "undefined" && window.location.protocol === "https:" ? "wss" : "ws";
-    return `${protocol}://${explicit.replace(/^\/\//, "").replace(/\/$/, "")}/ws`;
-  }
-  const protocol = API_BASE.startsWith("https") ? "wss" : "ws";
-  const host = API_BASE.replace(/^https?:\/\//, "").replace(/\/$/, "");
-  return `${protocol}://${host}/ws`;
-}
-
-export function createWebSocket(): WebSocket {
-  return new WebSocket(websocketUrl());
-}
-
-export async function getApiToken(): Promise<string> {
-  const res = await fetch("/api/session-token");
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.token) {
-    throw new Error(data.error || "CANVAS_API_TOKEN is not set. Generation was not started.");
-  }
-  return data.token as string;
-}
-
-export function sendGenerationRequest(
-  ws: WebSocket,
+/**
+ * Ask the Next server to run a generation. The install token stays on that server.
+ * Events are the engine's JSON messages, one SSE `data:` block each.
+ */
+export async function streamGeneration(
   req: GenerationRequest,
-  token: string
-): void {
-  ws.send(
-    JSON.stringify({
-      type: "generate",
-      token,
-      ...req,
-    })
-  );
+  onMessage: (msg: unknown) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  const res = await fetch("/api/generate/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    let detail = "";
+    try {
+      const data = await res.json();
+      detail = typeof data?.error === "string" ? data.error : "";
+    } catch {
+      /* ignore */
+    }
+    throw new Error(detail || `Generation failed (${res.status}).`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const chunks = buffer.split("\n\n");
+    buffer = chunks.pop() || "";
+    for (const chunk of chunks) {
+      const line = chunk.split("\n").find((part) => part.startsWith("data:"));
+      if (!line) continue;
+      const raw = line.slice(5).trim();
+      if (!raw) continue;
+      onMessage(JSON.parse(raw));
+    }
+  }
 }

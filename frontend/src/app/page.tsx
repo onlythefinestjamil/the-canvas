@@ -1,12 +1,10 @@
 "use client";
 
 import { useCanvasStore } from "@/store/canvas";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import {
-  createWebSocket,
-  sendGenerationRequest,
   fetchCredits,
-  getApiToken,
+  streamGeneration,
   type GenerationRequest,
 } from "@/lib/api";
 import { applyGenerationMessage } from "@/lib/generation";
@@ -22,14 +20,11 @@ export default function HomePage() {
     voiceover,
     captions,
     voice,
-    isGenerating,
     setProgress,
     setOutput,
     setGenerating,
     setCredits,
   } = useCanvasStore();
-
-  const wsRef = useRef<WebSocket | null>(null);
 
   // Load credits on mount
   useEffect(() => {
@@ -45,54 +40,42 @@ export default function HomePage() {
     setProgress({ status: "planning", message: "Parsing your prompt..." });
     setOutput(null);
 
-    const ws = createWebSocket();
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      const req: GenerationRequest = {
-        description,
-        quality,
-        voice,
-        voiceover,
-        captions: captions === "none" ? null : captions,
-      };
-      void getApiToken()
-        .then((token) => sendGenerationRequest(ws, req, token))
-        .catch((err: unknown) => {
-          const message = err instanceof Error ? err.message : String(err);
-          setProgress({ status: "error", message, error: message });
-          setGenerating(false);
-          ws.close();
+    const req: GenerationRequest = {
+      description,
+      quality,
+      voice,
+      voiceover,
+      captions: captions === "none" ? null : captions,
+    };
+    let finished = false;
+    try {
+      await streamGeneration(req, (raw) => {
+        const applied = applyGenerationMessage(raw as Parameters<typeof applyGenerationMessage>[0]);
+        if (applied.kind === "progress") {
+          setProgress(applied.progress);
+        } else if (applied.kind === "done") {
+          finished = true;
+          setProgress({ status: "done", message: "Complete!" });
+          setOutput(applied.outputPath);
+          fetchCredits().then(setCredits).catch(() => {});
+        } else if (applied.kind === "error") {
+          finished = true;
+          setProgress({ status: "error", message: applied.message, error: applied.message });
+        }
+      });
+      if (!finished) {
+        setProgress({
+          status: "error",
+          message: "The engine closed the stream before it finished.",
+          error: "The engine closed the stream before it finished.",
         });
-    };
-
-    ws.onmessage = (event) => {
-      const applied = applyGenerationMessage(JSON.parse(event.data));
-      if (applied.kind === "progress") {
-        setProgress(applied.progress);
-      } else if (applied.kind === "done") {
-        setProgress({ status: "done", message: "Complete!" });
-        setOutput(applied.outputPath);
-        setGenerating(false);
-        fetchCredits().then(setCredits).catch(() => {});
-        ws.close();
-      } else if (applied.kind === "error") {
-        setProgress({ status: "error", message: applied.message, error: applied.message });
-        setGenerating(false);
-        ws.close();
       }
-    };
-
-    ws.onerror = () => {
-      setProgress({ status: "error", message: "Connection lost", error: "WebSocket error" });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setProgress({ status: "error", message, error: message });
+    } finally {
       setGenerating(false);
-    };
-
-    ws.onclose = () => {
-      if (isGenerating) {
-        setGenerating(false);
-      }
-    };
+    }
   };
 
   return (

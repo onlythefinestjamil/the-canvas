@@ -333,11 +333,6 @@ select:focus, input:focus {
       </div>
     </div>
 
-    <div class="form-group">
-      <label>API token</label>
-      <input id="api-token" type="password" placeholder="CANVAS_API_TOKEN" autocomplete="off" />
-    </div>
-
     <button class="generate-btn" id="generate-btn" onclick="generate()">
       Generate
     </button>
@@ -370,6 +365,27 @@ let ws = null;
 let currentQuality = 'high';
 let currentVoiceover = true;
 let currentCaptions = null;
+let pageTicket = '';
+let pageTicketUntil = 0;
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+async function sessionTicket() {
+  if (pageTicket && Date.now() < pageTicketUntil - 15000) return pageTicket;
+  const res = await fetch('/api/session', { method: 'POST' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ticket) {
+    const detail = typeof data.detail === 'string' ? data.detail : 'Could not open a session.';
+    throw new Error(detail);
+  }
+  pageTicket = data.ticket;
+  pageTicketUntil = Date.now() + (Number(data.expires_in) || 120) * 1000;
+  return pageTicket;
+}
 
 function setPreset(text) {
   document.getElementById('description').value = text;
@@ -396,32 +412,34 @@ function setCaptions(el, val) {
   currentCaptions = val;
 }
 
-function generate() {
+async function generate() {
   const desc = document.getElementById('description').value.trim();
   if (!desc) {
     alert('Describe what you want to create first!');
     return;
   }
 
-  const token = (document.getElementById('api-token').value || '').trim();
-  if (!token) {
-    showError('Set the API token. Generation was not started.');
-    return;
-  }
-  window.__canvasToken = token;
-
   const btn = document.getElementById('generate-btn');
   btn.disabled = true;
   btn.textContent = 'Generating...';
 
-  // Connect WebSocket
+  let ticket;
+  try {
+    ticket = await sessionTicket();
+  } catch (err) {
+    showError(err.message || 'Could not open a session.');
+    btn.disabled = false;
+    btn.textContent = 'Generate';
+    return;
+  }
+
   const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${protocol}://${window.location.host}/ws`);
 
   ws.onopen = () => {
     ws.send(JSON.stringify({
       type: 'generate',
-      token,
+      token: ticket,
       description: desc,
       quality: currentQuality,
       voice: 'af_heart',
@@ -440,7 +458,7 @@ function generate() {
       btn.disabled = false;
       btn.textContent = 'Generate';
     } else if (finished) {
-      showOutput(msg);
+      showOutput(msg, ticket);
       btn.disabled = false;
       btn.textContent = 'Generate';
       loadHistory();
@@ -462,7 +480,7 @@ function updateProgress(msg) {
 
   area.innerHTML = `
     <div style="padding: 20px;">
-      <div style="font-size: 16px; font-weight: 600;">${msg.message || 'Working...'}</div>
+      <div style="font-size: 16px; font-weight: 600;">${esc(msg.message || 'Working...')}</div>
       <div class="progress-bar"><div class="progress-fill" style="width: ${pct}%"></div></div>
       <div class="status-msg">Status: ${msg.status}</div>
       ${msg.shots ? `<div class="status-msg">${msg.shots} shots · ${msg.duration}s · ${msg.aspect} · ${msg.content_type}</div>` : ''}
@@ -470,20 +488,28 @@ function updateProgress(msg) {
   `;
 }
 
-function showOutput(msg) {
+async function showOutput(msg, ticket) {
   const area = document.getElementById('progress-area');
   const path = msg.output_path || '';
   const filename = path.split(/[/\\]/).pop() || 'output.mp4';
+  let videoUrl = '';
+  try {
+    const res = await fetch('/api/output/' + encodeURIComponent(filename), {
+      headers: { Authorization: 'Bearer ' + ticket },
+    });
+    if (!res.ok) throw new Error('Could not load the video');
+    videoUrl = URL.createObjectURL(await res.blob());
+  } catch (err) {
+    showError(err.message || 'Could not load the video');
+    return;
+  }
 
   area.innerHTML = `
     <div style="padding: 20px;">
       <div style="color: var(--success); font-weight: 700; margin-bottom: 12px;">✓ Complete!</div>
-      <video class="output-video" controls autoplay>
-        <source src="/api/output/${encodeURIComponent(filename)}?token=${encodeURIComponent(window.__canvasToken || '')}" type="video/mp4">
-        Your browser does not support video playback.
-      </video>
+      <video class="output-video" controls autoplay src="${esc(videoUrl)}"></video>
       <div style="margin-top: 12px; font-size: 13px; color: var(--muted);">
-        Saved: ${path}
+        Saved: ${esc(path)}
       </div>
     </div>
   `;
@@ -494,14 +520,15 @@ function showError(msg) {
   area.innerHTML = `
     <div style="padding: 40px; text-align: center;">
       <div style="color: var(--danger); font-size: 16px; margin-bottom: 8px;">Generation Failed</div>
-      <div style="color: var(--muted); font-size: 14px;">${msg}</div>
+      <div style="color: var(--muted); font-size: 14px;">${esc(msg)}</div>
     </div>
   `;
 }
 
 async function loadHistory() {
   try {
-    const res = await fetch('/api/credits');
+    const ticket = await sessionTicket();
+    const res = await fetch('/api/credits', { headers: { Authorization: 'Bearer ' + ticket } });
     const data = await res.json();
     if (data.entries && data.entries.length > 0) {
       const html = data.entries.map(e => `

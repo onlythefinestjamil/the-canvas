@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { clientAddress, generationLimiter } from "@/lib/rate-limit";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8787";
+const API_BASE = process.env.CANVAS_ENGINE_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8787";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
-function backendHeaders(): Headers {
+function backendHeaders(request: NextRequest): Headers {
   const headers = new Headers();
   headers.set("Content-Type", "application/json");
   const token = process.env.CANVAS_API_TOKEN;
   if (token) headers.set("Authorization", `Bearer ${token}`);
+  headers.set("X-Canvas-Client", clientAddress(request.headers));
   return headers;
 }
 
@@ -19,10 +21,19 @@ async function proxy(request: NextRequest, context: RouteContext, method: "GET" 
   const query = request.nextUrl.searchParams.toString();
   const url = `${API_BASE}/${path}${method === "GET" && query ? `?${query}` : ""}`;
 
+  if (method === "POST" && (path === "generate" || path.endsWith("/generate"))) {
+    if (!generationLimiter.allow(`gen:${clientAddress(request.headers)}`)) {
+      return NextResponse.json(
+        { error: "Too many generation requests. Wait a minute and try again." },
+        { status: 429 }
+      );
+    }
+  }
+
   try {
     const res = await fetch(url, {
       method,
-      headers: backendHeaders(),
+      headers: backendHeaders(request),
       body: method === "POST" ? await request.text() : undefined,
     });
     const data = await res.json();
