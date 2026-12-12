@@ -1,5 +1,4 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import { Sparkles, Film, ImageIcon, Layers, LogOut, User as UserIcon } from 'lucide-react';
 import PromptInput from './components/PromptInput';
 import Gallery from './components/Gallery';
@@ -8,15 +7,24 @@ import Auth from './components/Auth';
 import PromptHistory from './components/PromptHistory';
 import { MODELS } from './lib/models';
 import { runBatch } from './lib/batch';
-import { loadGallery, saveGallery, loadSettings, saveSettings } from './lib/storage';
-import { loadUser, saveUser, logOut, upgradePlan } from './lib/auth';
+import { loadGallery, saveGallery, loadSettingsSecure, saveSettingsSecure } from './lib/storage';
+import { hydrateGallery } from './lib/assets';
+import { loadUser, saveUser, logOut, upgradePlan, deleteAccount } from './lib/auth';
 import { creditsRemaining, canGenerate, resetUsage, usedThisMonth } from './lib/credits';
 import { startCheckout, planInfo } from './lib/billing';
+import { desktopLink, desktopLinkCopy, PROVIDER_DOWN_COPY } from './lib/connection';
 import BrandMark from './components/BrandMark';
+import PrivacyNote from './components/PrivacyNote';
 import type { ModelDef, GenItem, Settings, GenSettings, AuthUser, Plan, HistoryEntry } from './types';
 
+function initialModel(): ModelDef {
+  const model = MODELS[0];
+  if (!model) throw new Error("No models are configured.");
+  return model;
+}
+
 export default function App() {
-  const [model, setModel] = useState<ModelDef>(MODELS[0]);
+  const [model, setModel] = useState<ModelDef>(initialModel);
   const [items, setItems] = useState<GenItem[]>([]);
   const [settings, setSettings] = useState<Settings>({ apiKeys: {}, theme: 'dark' });
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -24,10 +32,16 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [planMessage, setPlanMessage] = useState('');
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [browserOnline, setBrowserOnline] = useState(true);
+  const [providerNoted, setProviderNoted] = useState(false);
 
   useEffect(() => {
-    setItems(loadGallery());
-    setSettings(loadSettings());
+    const loaded = loadGallery();
+    setItems(loaded);
+    hydrateGallery(loaded).then(setItems).catch(() => {});
+    loadSettingsSecure().then(setSettings).catch(() => setSettings({ apiKeys: {}, theme: 'dark' }));
     const u = loadUser();
     setUser(u);
     if (!u) setAuthOpen(true);
@@ -36,6 +50,23 @@ export default function App() {
   useEffect(() => {
     saveGallery(items);
   }, [items]);
+
+  useEffect(() => {
+    const sync = () => setBrowserOnline(navigator.onLine);
+    window.addEventListener('online', sync);
+    window.addEventListener('offline', sync);
+    sync();
+    return () => {
+      window.removeEventListener('online', sync);
+      window.removeEventListener('offline', sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (items.some((item) => item.error === PROVIDER_DOWN_COPY)) setProviderNoted(true);
+  }, [items]);
+
+  const linkText = desktopLinkCopy(desktopLink(browserOnline, providerNoted));
 
   const creditsLeft = useMemo(() => creditsRemaining(user), [user, items]);
   const used = usedThisMonth();
@@ -66,7 +97,7 @@ export default function App() {
 
   const handleSaveSettings = useCallback((s: Settings) => {
     setSettings(s);
-    saveSettings(s);
+    saveSettingsSecure(s).catch(() => setPlanMessage('Provider keys could not be encrypted on this machine. They were not saved.'));
   }, []);
 
   const handleAuth = useCallback((u: AuthUser) => {
@@ -87,15 +118,32 @@ export default function App() {
         return;
       }
       if (p === user.plan) return;
+      setPlanMessage('');
       const res = await startCheckout(p);
-      if (res.ok) {
-        const updated = upgradePlan(p);
-        if (p !== 'free') resetUsage();
-        if (updated) {
-          setUser(updated);
-          setItems((prev) => [...prev]);
-        }
+      if (!res.ok) {
+        setPlanMessage(res.error || 'Checkout failed. Your plan was not changed.');
+        return;
       }
+      const updated = upgradePlan(p);
+      if (!updated) {
+        setPlanMessage('Could not save the plan on this device. Your plan was not changed.');
+        return;
+      }
+      if (p !== 'free') resetUsage();
+      setUser(updated);
+      setItems((prev) => [...prev]);
+      setPlanMessage(p === 'free' ? 'Plan set to Free on this device. No charge was made.' : '');
+    },
+    [user]
+  );
+
+  const handleDeleteAccount = useCallback(
+    async (password: string) => {
+      if (!user) throw new Error('Not signed in.');
+      await deleteAccount(user.email, password);
+      setUser(null);
+      setPlanMessage('');
+      setAuthOpen(true);
     },
     [user]
   );
@@ -150,16 +198,40 @@ export default function App() {
 
           {user ? (
             <button onClick={handleLogout} className="icon-btn" title={`${user.email} — log out`}>
-              <UserIcon size={14} /> {user.email.split('@')[0].slice(0, 8)}
+              <UserIcon size={14} /> {(user.email.split('@')[0] ?? user.email).slice(0, 8)}
               <LogOut size={13} style={{ marginLeft: 2 }} />
             </button>
           ) : (
             <button onClick={() => setAuthOpen(true)} className="btn">Sign in</button>
           )}
 
-          <SettingsPanel settings={settings} onSave={handleSaveSettings} plan={user?.plan || 'free'} onSelectPlan={handleSelectPlan} />
+          <SettingsPanel
+            settings={settings}
+            onSave={handleSaveSettings}
+            plan={user?.plan || 'free'}
+            onSelectPlan={handleSelectPlan}
+            planMessage={planMessage}
+            {...(user ? { onDeleteAccount: handleDeleteAccount } : {})}
+          />
         </div>
       </header>
+
+      {linkText && (
+        <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '0.55rem 1.4rem', background: 'var(--surface-2)', borderBottom: '1px solid var(--border)' }}>
+          <span style={{ fontSize: '0.78rem' }}>{linkText}</span>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              const online = navigator.onLine;
+              setBrowserOnline(online);
+              if (online) setProviderNoted(false);
+            }}
+          >
+            Reconnect
+          </button>
+        </div>
+      )}
 
       {/* Body */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
@@ -216,7 +288,10 @@ export default function App() {
             <h2 style={{ fontSize: '0.8rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-dim)' }}>Gallery</h2>
             <span style={{ fontSize: '0.68rem', color: 'var(--text-dim)' }}>· {items.length} items</span>
           </div>
-          <Gallery items={items} />
+          <Gallery
+            items={items}
+            onUpdateItem={(id, patch) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)))}
+          />
         </main>
       </div>
 
@@ -226,10 +301,16 @@ export default function App() {
           <span className="status-dot done" />
           <span>{isGenerating ? 'Rendering…' : 'Ready'}</span>
         </span>
-        <span>{MODELS.length} models · {window.canvasAPI?.platform || 'web'} · The Canvas</span>
+        <span style={{ display: 'flex', gap: '0.7rem', alignItems: 'center' }}>
+          <button type="button" onClick={() => setPrivacyOpen(true)} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}>
+            Privacy
+          </button>
+          <span>{MODELS.length} models · {window.canvasAPI?.platform || 'web'} · The Canvas</span>
+        </span>
       </footer>
 
       <Auth open={authOpen} onClose={() => setAuthOpen(false)} onAuth={handleAuth} />
+      {privacyOpen && <PrivacyNote onClose={() => setPrivacyOpen(false)} />}
       <PromptHistory open={historyOpen} onClose={() => setHistoryOpen(false)} onSelect={handleHistorySelect} />
     </div>
   );

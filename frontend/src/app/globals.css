@@ -12,8 +12,13 @@
     --accent2: #38b6ff;
     --success: #28e5a0;
     --danger: #ff4466;
-    --muted: #7a6b9a;
+    --muted: #c8b8e0;
   }
+}
+
+:focus-visible {
+  outline: 2px solid #7ec8ff;
+  outline-offset: 2px;
 }
 
 @layer utilities {
@@ -25,7 +30,24 @@
   .text-accent2 { color: #38b6ff; }
   .text-success { color: #28e5a0; }
   .text-danger { color: #ff4466; }
-  .text-muted { color: #7a6b9a; }
+  .text-muted { color: #c8b8e0; }
+
+  .skip-link {
+    position: absolute;
+    left: 0.75rem;
+    top: 0.75rem;
+    z-index: 100;
+    transform: translateY(-150%);
+    background: #140e26;
+    color: #f5f3ff;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid #c8b8e0;
+  }
+
+  .skip-link:focus {
+    transform: none;
+  }
   .border-border { border-color: #1f1538; }
 
   .glass {

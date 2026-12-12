@@ -8,7 +8,14 @@ export function loadHistory(): HistoryEntry[] {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((entry: HistoryEntry) => {
+      if (entry?.resultUrl?.startsWith('blob:') || entry?.storedLocally) {
+        const { resultUrl: _dead, ...rest } = entry;
+        return { ...rest, storedLocally: true };
+      }
+      return entry;
+    });
   } catch {
     return [];
   }

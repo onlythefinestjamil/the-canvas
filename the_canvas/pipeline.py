@@ -4,21 +4,32 @@ Pipeline — orchestrates the full The Canvas generation flow.
 Prompt → Plan → Image/Video per shot → Voiceover → Audio mix → Composite → Export
 """
 import os
+import threading
 import time
-from pathlib import Path
-from typing import Optional
-from rich.console import Console
-from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
 
-from .config import CanvasConfig
-from .credit_tracker import CreditTracker
-from .prompt_parser import parse_prompt, plan_to_text, ProductionPlan
-from .image_engine import ImageEngine
-from .video_engine import VideoEngine
+from rich.console import Console
+from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
+
 from .audio_engine import AudioEngine
 from .compositor import Compositor
+from .config import CanvasConfig
+from .content_policy import prompt_refusal
+from .credit_tracker import CreditTracker
+from .image_engine import ImageEngine
+from .jobs import JobCancelled, cleanup_stale, stale_after_s
+from .mock_render import mock_enabled, write_placeholder
+from .paths import project_slug
+from .prompt_parser import ProductionPlan, parse_prompt, plan_to_text
+from .video_engine import VideoEngine
 
 console = Console()
+
+
+class ContentRefused(Exception):
+    """The prompt matched the local blocklist. The message is a code, not the prompt."""
+
+    def __init__(self) -> None:
+        super().__init__("content_refused")
 
 
 class CanvasPipeline:
@@ -39,11 +50,12 @@ class CanvasPipeline:
     def create(
         self,
         description: str,
-        output_path: Optional[str] = None,
+        output_path: str | None = None,
         quality: str = "high",
         voice: str = "af_heart",
         include_voiceover: bool = True,
-        caption_style: Optional[str] = None,
+        caption_style: str | None = None,
+        cancel: threading.Event | None = None,
     ) -> str:
         """
         Create a complete video from a text description.
@@ -62,15 +74,40 @@ class CanvasPipeline:
             Path to the final exported video
         """
         total_start = time.time()
+        if prompt_refusal(description):
+            raise ContentRefused()
+        if cancel is not None and cancel.is_set():
+            raise JobCancelled()
+        age = stale_after_s()
+        cleanup_stale(self.config.temp_dir, age)
+        cleanup_stale(self.config.output_dir, age)
         console.print("\n[bold cyan]═══ The Canvas ═══[/bold cyan]\n")
+
+        if mock_enabled():
+            safe_title = project_slug(description[:60] if description else "canvas")
+            filename = f"{safe_title}.mp4"
+            if output_path:
+                filename = os.path.basename(output_path) or filename
+            written = write_placeholder(self.config.output_dir, filename)
+            self.credits.log(
+                capability="video",
+                model_name="mock",
+                backend="mock",
+                cost=0.0,
+                prompt="",
+                output_path=written,
+                duration_s=time.time() - total_start,
+            )
+            console.print("[green]Mock render wrote a placeholder video.[/green]")
+            return written
 
         # ── 1. Parse prompt into production plan ──
         plan = parse_prompt(description, self.config)
         console.print(plan_to_text(plan))
 
-        # Determine output path
+        # Always set, including when the caller passed --output.
+        safe_title = project_slug(plan.title)
         if not output_path:
-            safe_title = plan.title.replace(" ", "_").replace("/", "-")[:40]
             output_path = os.path.join(
                 self.config.output_dir, f"{safe_title}.mp4"
             )
@@ -93,6 +130,8 @@ class CanvasPipeline:
             task = progress.add_task("Generating shots...", total=len(plan.shots))
 
             for shot in plan.shots:
+                if cancel is not None and cancel.is_set():
+                    raise JobCancelled()
                 clip_path = os.path.join(project_dir, f"shot_{shot.id:03d}.mp4")
 
                 if shot.needs_video:
@@ -107,7 +146,9 @@ class CanvasPipeline:
                             fallback_to_api=True,
                         )
                     except Exception as e:
-                        console.print(f"[yellow]Video gen failed for shot {shot.id}, falling back to image→video: {e}[/yellow]")
+                        console.print(
+                            f"[yellow]Video gen failed for shot {shot.id}, falling back to image→video: {e}[/yellow]"
+                        )
                         img_path = os.path.join(project_dir, f"shot_{shot.id:03d}.png")
                         self.image_engine.generate(
                             prompt=shot.visual_prompt,
@@ -179,7 +220,7 @@ class CanvasPipeline:
 
         # ── Done ──
         total_elapsed = time.time() - total_start
-        console.print(f"\n[bold green]✓ The Canvas — Complete![/bold green]")
+        console.print("\n[bold green]✓ The Canvas — Complete![/bold green]")
         console.print(f"[green]  Output: {output_path}[/green]")
         console.print(f"[green]  Time: {total_elapsed:.1f}s[/green]")
         console.print(f"\n{self.credits.summary()}")

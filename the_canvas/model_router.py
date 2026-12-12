@@ -1,39 +1,13 @@
+"""Model catalog for /api/models and /api/status.
+
+The pipeline does not ask this router where to run. Generation stays on the
+local pipeline, or on the mock file when CANVAS_MOCK is set. fal.ai, Replicate,
+and RunPod are named in the catalog and are not called.
 """
-Multi-Model Router — decides which backend to use for each generation.
-
-Decision tree:
-1. If user requests local → try local (RX 6800 + 128GB RAM)
-2. If user requests API → route to fal.ai or Replicate
-3. If local fails (OOM, timeout) → auto-fallback to API
-4. If cloud GPU configured → route to RunPod/Vast.ai
-
-This is the brain that makes The Canvas flexible — works on your hardware,
-on cloud GPUs, or via APIs. Melene runs it on her machine; it also deploys.
-"""
-import os
-import time
-from typing import Optional, Literal
-from dataclasses import dataclass
-from rich.console import Console
-
-console = Console()
-
-
-BackendType = Literal["local", "fal_ai", "replicate", "runpod", "vast"]
-
-
-@dataclass
-class RouteDecision:
-    """Decision about where to route a generation."""
-    backend: BackendType
-    model_name: str
-    reason: str
-    estimated_cost: float
-    estimated_time_s: float
 
 
 class ModelRouter:
-    """Routes generation requests to the best available backend."""
+    """Catalog of models the API can list. It does not dispatch a generation."""
 
     def __init__(self, config):
         self.config = config
@@ -159,136 +133,7 @@ class ModelRouter:
             },
         }
 
-    def route(
-        self,
-        capability: str,  # "image" | "video" | "tts" | "lip_sync"
-        model_id: Optional[str] = None,
-        quality: str = "high",  # "high" | "fast"
-        prefer_local: bool = True,
-        allow_api_fallback: bool = True,
-    ) -> RouteDecision:
-        """
-        Decide where to route a generation request.
-
-        Args:
-            capability: What type of generation
-            model_id: Specific model to use (None = auto-select)
-            quality: "high" = best quality, "fast" = quicker
-            prefer_local: Try local first
-            allow_api_fallback: Fall back to API if local fails
-
-        Returns:
-            RouteDecision with backend, model, cost, time estimates
-        """
-        available = self.models.get(capability, {})
-        if not available:
-            return RouteDecision(
-                backend="local",
-                model_name="none",
-                reason=f"Unknown capability: {capability}",
-                estimated_cost=0,
-                estimated_time_s=0,
-            )
-
-        # Auto-select model based on quality preference
-        if not model_id:
-            if capability == "video":
-                if quality == "fast":
-                    model_id = "ltx_23"
-                else:
-                    model_id = "wan_22_a14b"
-            elif capability == "image":
-                model_id = "flux_klein"
-            elif capability == "tts":
-                model_id = "kokoro"
-            elif capability == "lip_sync":
-                model_id = "sadtalker"
-            else:
-                model_id = list(available.keys())[0]
-
-        model = available.get(model_id)
-        if not model:
-            return RouteDecision(
-                backend="local",
-                model_name="none",
-                reason=f"Unknown model: {model_id}",
-                estimated_cost=0,
-                estimated_time_s=0,
-            )
-
-        # Try local first if preferred and model supports it
-        if prefer_local and model.get("local", False):
-            vram_needed = model.get("vram_gb", 0)
-            needs_offload = model.get("needs_offload", False)
-
-            if needs_offload:
-                # Can we offload to system RAM?
-                if self.local_ram >= 64:  # 128GB is plenty
-                    return RouteDecision(
-                        backend="local",
-                        model_name=model["name"],
-                        reason=f"Local with CPU offload ({self.local_ram}GB RAM, {vram_needed}GB VRAM)",
-                        estimated_cost=model.get("local_cost", 0),
-                        estimated_time_s=model.get("local_time_s", 300),
-                    )
-            elif vram_needed <= self.local_gpu_vram:
-                return RouteDecision(
-                    backend="local",
-                    model_name=model["name"],
-                    reason=f"Local (fits in {self.local_gpu_vram}GB VRAM)",
-                    estimated_cost=model.get("local_cost", 0),
-                    estimated_time_s=model.get("local_time_s", 60),
-                )
-
-        # Can't run locally — try API
-        if allow_api_fallback and model.get("api") and self.api_enabled:
-            api_name = model["api"]
-            if "fal.ai" in api_name and self.fal_api_key:
-                return RouteDecision(
-                    backend="fal_ai",
-                    model_name=model["name"],
-                    reason=f"fal.ai API ({api_name})",
-                    estimated_cost=model.get("api_cost", 0.10),
-                    estimated_time_s=model.get("api_time_s", 30),
-                )
-            elif "replicate" in api_name and self.replicate_api_key:
-                return RouteDecision(
-                    backend="replicate",
-                    model_name=model["name"],
-                    reason=f"Replicate API ({api_name})",
-                    estimated_cost=model.get("api_cost", 0.20),
-                    estimated_time_s=model.get("api_time_s", 30),
-                )
-
-        # Cloud GPU fallback
-        if self.cloud_gpu_enabled:
-            return RouteDecision(
-                backend="runpod",
-                model_name=model["name"],
-                reason="Cloud GPU (RunPod)",
-                estimated_cost=model.get("api_cost", 0.30),
-                estimated_time_s=model.get("api_time_s", 30),
-            )
-
-        # Last resort: try local even if not ideal
-        if model.get("local"):
-            return RouteDecision(
-                backend="local",
-                model_name=model["name"],
-                reason="Local (may be slow or OOM — no API fallback available)",
-                estimated_cost=0,
-                estimated_time_s=model.get("local_time_s", 600),
-            )
-
-        return RouteDecision(
-            backend="local",
-            model_name="none",
-            reason="No available backend for this model",
-            estimated_cost=0,
-            estimated_time_s=0,
-        )
-
-    def list_available_models(self, capability: Optional[str] = None) -> dict:
+    def list_available_models(self, capability: str | None = None) -> dict:
         """List all available models, optionally filtered by capability."""
         if capability:
             return {capability: self.models.get(capability, {})}

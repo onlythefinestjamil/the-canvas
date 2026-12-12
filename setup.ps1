@@ -1,11 +1,12 @@
 #!/usr/bin/env powershell
 # The Canvas — Windows Setup Script (for Melene)
 # Run this on the Windows PC to download models and install dependencies
-# 
+#
 # Usage: powershell -ExecutionPolicy Bypass -File setup.ps1
 #
-# This downloads all model weights to H:\models and installs Python deps.
+# This downloads model weights into .\models (or $env:CANVAS_MODEL_DIR) and installs Python deps.
 # Your RX 6800 (16GB VRAM) + 128GB RAM handles everything locally.
+# Folder names match the loader: org/repo becomes org_repo.
 
 $ErrorActionPreference = "Stop"
 Write-Host "========================================" -ForegroundColor Cyan
@@ -15,11 +16,15 @@ Write-Host ""
 
 # ─── 1. Create directories ───
 Write-Host "[1/6] Creating directories..." -ForegroundColor Yellow
-$dirs = @("H:\models", "H:\canvas-outputs", "H:\canvas-temp", "H:\canvas-outputs\logs")
+$Root = $PSScriptRoot
+if ($env:CANVAS_MODEL_DIR) { $ModelDir = $env:CANVAS_MODEL_DIR } else { $ModelDir = Join-Path $Root "models" }
+if ($env:CANVAS_OUTPUT_DIR) { $OutputDir = $env:CANVAS_OUTPUT_DIR } else { $OutputDir = Join-Path $Root "outputs" }
+if ($env:CANVAS_TEMP_DIR) { $TempDir = $env:CANVAS_TEMP_DIR } else { $TempDir = Join-Path $Root "temp" }
+$dirs = @($ModelDir, $OutputDir, $TempDir, (Join-Path $OutputDir "logs"))
 foreach ($d in $dirs) {
     if (!(Test-Path $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
 }
-Write-Host "  ✓ Directories created on H:" -ForegroundColor Green
+Write-Host "  ✓ Directories: $ModelDir" -ForegroundColor Green
 
 # ─── 2. Install Python dependencies ───
 Write-Host ""
@@ -31,6 +36,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 pip install diffusers transformers accelerate safetensors
 pip install huggingface_hub[cli]
+pip install -r (Join-Path $Root "requirements.txt")
 pip install soundfile scipy imageio imageio-ffmpeg
 pip install click rich pydantic pyyaml
 pip install torch-directml 2>$null  # For AMD GPU
@@ -52,57 +58,44 @@ if (!$ffmpeg) {
 
 # ─── 4. Download models ───
 Write-Host ""
-Write-Host "[4/6] Downloading models to H:\models..." -ForegroundColor Yellow
+Write-Host "[4/6] Downloading models to $ModelDir..." -ForegroundColor Yellow
 Write-Host "  This will take a while — models are large." -ForegroundColor DarkYellow
+Write-Host "  Folders use org_repo so the loader can find them." -ForegroundColor DarkYellow
 Write-Host ""
 
-# Wan 2.2 T2V-A14B (text-to-video, ~50GB)
-Write-Host "  [4a] Wan 2.2 T2V-A14B (~50GB)..." -ForegroundColor Yellow
-huggingface-cli download Wan-AI/Wan2.2-T2V-A14B --local-dir H:\models\Wan2.2-T2V-A14B
+function Get-ModelFolder([string]$RepoId) {
+    return ($RepoId -replace '[\\/]', '_')
+}
 
-# Wan 2.2 TI2V-5B (lighter, T2V+I2V, ~20GB)
-Write-Host ""
-Write-Host "  [4b] Wan 2.2 TI2V-5B (~20GB)..." -ForegroundColor Yellow
-huggingface-cli download Wan-AI/Wan2.2-TI2V-5B --local-dir H:\models\Wan2.2-TI2V-5B
+$models = @(
+    @{ Repo = "Wan-AI/Wan2.2-T2V-A14B"; Label = "Wan 2.2 T2V-A14B (~50GB)" },
+    @{ Repo = "Wan-AI/Wan2.2-TI2V-5B"; Label = "Wan 2.2 TI2V-5B (~20GB)" },
+    @{ Repo = "black-forest-labs/FLUX.2-Klein-4B"; Label = "FLUX.2 Klein 4B (~13GB)" },
+    @{ Repo = "Lightricks/LTX-2.3"; Label = "LTX-2.3 (~8GB)" },
+    @{ Repo = "hexgrad/Kokoro-82M"; Label = "Kokoro TTS (~2GB)" }
+)
+foreach ($m in $models) {
+    $dest = Join-Path $ModelDir (Get-ModelFolder $m.Repo)
+    Write-Host "  $($m.Label) -> $dest" -ForegroundColor Yellow
+    huggingface-cli download $m.Repo --local-dir $dest
+}
 
-# FLUX.2 Klein (image generation, ~13GB)
 Write-Host ""
-Write-Host "  [4c] FLUX.2 Klein 4B (~13GB)..." -ForegroundColor Yellow
-huggingface-cli download black-forest-labs/FLUX.2-Klein-4B --local-dir H:\models\FLUX2-Klein-4B
-
-# LTX-2.3 (fast video, ~8GB)
-Write-Host ""
-Write-Host "  [4d] LTX-2.3 (~8GB)..." -ForegroundColor Yellow
-huggingface-cli download Lightricks/LTX-2.3 --local-dir H:\models\LTX-2.3
-
-# Kokoro TTS (~2GB)
-Write-Host ""
-Write-Host "  [4e] Kokoro TTS (~2GB)..." -ForegroundColor Yellow
-huggingface-cli download hexgrad/Kokoro-82M --local-dir H:\models\Kokoro-82M
-
-# HunyuanVideo (~14GB) — optional, for higher quality video
-Write-Host ""
-Write-Host "  [4f] HunyuanVideo 1.5 (~14GB) — optional..." -ForegroundColor DarkYellow
+Write-Host "  HunyuanVideo 1.5 (~14GB) is optional." -ForegroundColor DarkYellow
 $huny = Read-Host "  Download HunyuanVideo? (y/n)"
 if ($huny -eq "y") {
-    huggingface-cli download tencent/HunyuanVideo-1.5 --local-dir H:\models\HunyuanVideo-1.5
+    $repo = "tencent/HunyuanVideo-1.5"
+    huggingface-cli download $repo --local-dir (Join-Path $ModelDir (Get-ModelFolder $repo))
 }
 
 Write-Host ""
-Write-Host "  ✓ All models downloaded to H:\models" -ForegroundColor Green
+Write-Host "  ✓ Models downloaded to $ModelDir" -ForegroundColor Green
 
-# ─── 5. Clone The Canvas repo ───
+# ─── 5. Stay in this checkout ───
 Write-Host ""
-Write-Host "[5/6] Cloning The Canvas..." -ForegroundColor Yellow
-if (Test-Path "H:\the-canvas") {
-    Write-Host "  H:\the-canvas already exists — pulling latest..." -ForegroundColor DarkYellow
-    Set-Location H:\the-canvas
-    git pull
-} else {
-    git clone https://github.com/onlythefinestjamil/the-canvas.git H:\the-canvas
-}
-Set-Location H:\the-canvas
-Write-Host "  ✓ The Canvas cloned to H:\the-canvas" -ForegroundColor Green
+Write-Host "[5/6] Using this checkout..." -ForegroundColor Yellow
+Set-Location $Root
+Write-Host "  ✓ $Root" -ForegroundColor Green
 
 # ─── 6. Test ───
 Write-Host ""
@@ -120,7 +113,7 @@ Write-Host "  Setup Complete!" -ForegroundColor Green
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  To generate:" -ForegroundColor White
-Write-Host "    cd H:\the-canvas" -ForegroundColor White
+Write-Host "    cd $Root" -ForegroundColor White
 Write-Host "    python main.py `"30-second ad for a clothing brand`"" -ForegroundColor White
 Write-Host ""
 Write-Host "  To start the web UI:" -ForegroundColor White

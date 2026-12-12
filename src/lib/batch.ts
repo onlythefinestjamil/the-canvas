@@ -1,7 +1,9 @@
-import type { ModelDef, GenSettings, GenItem, BatchCount } from '../types';
+import type { ModelDef, GenSettings, GenItem, BatchCount, HistoryEntry } from '../types';
 import { generate } from './api';
+import { loadAssetUrl, persistAsset } from './assets';
 import { addHistory } from './history';
 import { incrementUsage } from './credits';
+import { userFacingError } from './user-error';
 
 let idCounter = 0;
 export const nextId = () => `gen-${Date.now()}-${idCounter++}`;
@@ -49,20 +51,25 @@ export async function runBatch(
       try {
         const { url } = await generate(model, prompt, settings, apiKeys);
         incrementUsage();
-        addHistory({
+        const storedLocally = await persistAsset(item.id, url);
+        const localUrl = storedLocally ? await loadAssetUrl(item.id) : null;
+        const displayUrl = localUrl || url;
+        const historyEntry: HistoryEntry = {
           id: item.id,
           prompt,
           modelId: model.id,
           modelName: model.name,
           settings,
           createdAt: item.createdAt,
-          resultUrl: url,
           category: model.category,
-        });
-        onUpdate(item.id, { status: 'done', resultUrl: url, thumbnailUrl: url });
+          storedLocally,
+        };
+        if (!storedLocally) historyEntry.resultUrl = displayUrl;
+        addHistory(historyEntry);
+        onUpdate(item.id, { status: 'done', resultUrl: displayUrl, thumbnailUrl: displayUrl, storedLocally });
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
-        onUpdate(item.id, { status: 'error', error: String((err as Error).message || err) });
+        onUpdate(item.id, { status: 'error', error: userFacingError(err) });
       }
     })
   );

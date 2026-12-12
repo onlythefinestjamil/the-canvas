@@ -8,6 +8,15 @@ export interface ModelDef {
   description: string;
   accent: string;
   apiKeyId: string;
+  /** False when this build has no verified provider call. The UI must say so. */
+  available: boolean;
+}
+
+export interface ImageAdjustments {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  zoom: number;
 }
 
 export type GenStatus = 'queued' | 'running' | 'done' | 'error';
@@ -43,6 +52,9 @@ export interface GenItem {
   batchId?: string;
   batchIndex?: number;
   batchTotal?: number;
+  adjustments?: ImageAdjustments;
+  /** Bytes live in IndexedDB under this item's id. Do not persist blob: URLs. */
+  storedLocally?: boolean;
 }
 
 export interface Settings {
@@ -67,6 +79,7 @@ export interface HistoryEntry {
   createdAt: number;
   resultUrl?: string;
   category: ModelCategory;
+  storedLocally?: boolean;
 }
 
 declare global {
@@ -74,6 +87,8 @@ declare global {
     canvasAPI?: {
       saveFile: (opts: { defaultName: string; data: string; extension: string }) => Promise<{ canceled: boolean; filePath?: string }>;
       saveBuffer: (opts: { defaultName: string; buffer: ArrayBuffer; extension: string }) => Promise<{ canceled: boolean; filePath?: string }>;
+      loadProviderKeys?: () => Promise<{ ok: boolean; keys?: Record<string, string>; reason?: string }>;
+      saveProviderKeys?: (keys: Record<string, string>) => Promise<{ ok: boolean; reason?: string }>;
       platform: string;
       versions: Record<string, string>;
     };

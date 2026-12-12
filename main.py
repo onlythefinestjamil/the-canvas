@@ -13,7 +13,6 @@ All models run locally (Apache 2.0 / MIT). No API keys required.
 Optional fal.ai fallback if local models OOM.
 """
 import sys
-import os
 
 import click
 from rich.console import Console

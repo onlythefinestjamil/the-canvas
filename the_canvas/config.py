@@ -2,10 +2,12 @@
 Configuration loader — reads config.yaml, resolves paths, validates setup.
 """
 import os
-import yaml
-from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Optional
+from pathlib import Path
+
+import yaml
+
+from .paths import model_folder, resolve_dir
 
 
 @dataclass
@@ -39,13 +41,13 @@ class CanvasConfig:
         if not path.exists():
             raise FileNotFoundError(f"Config file not found: {config_path}")
 
-        with open(path, "r") as f:
+        with open(path) as f:
             data = yaml.safe_load(f)
 
         return cls(
-            model_dir=data.get("model_dir", "H:/models"),
-            output_dir=data.get("output_dir", "H:/canvas-outputs"),
-            temp_dir=data.get("temp_dir", "H:/canvas-temp"),
+            model_dir=resolve_dir(data.get("model_dir"), "CANVAS_MODEL_DIR", "models"),
+            output_dir=resolve_dir(data.get("output_dir"), "CANVAS_OUTPUT_DIR", "outputs"),
+            temp_dir=resolve_dir(data.get("temp_dir"), "CANVAS_TEMP_DIR", "temp"),
             models=data.get("models", {}),
             api=data.get("api", {"enabled": False}),
             credits=data.get("credits", {}),
@@ -58,7 +60,5 @@ class CanvasConfig:
             Path(d).mkdir(parents=True, exist_ok=True)
 
     def model_path(self, repo_id: str) -> str:
-        """Get local path for a model repo."""
-        # Convert HF repo ID to folder name
-        folder = repo_id.replace("/", "_")
-        return os.path.join(self.model_dir, folder)
+        """Get local path for a model repo. Folder name matches the download scripts."""
+        return os.path.join(self.model_dir, model_folder(repo_id))

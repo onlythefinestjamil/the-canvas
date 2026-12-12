@@ -5,9 +5,8 @@ production plan (script, shot list, asset list).
 Uses the LLM (via Hermes or OpenAI API) to break down the request.
 Falls back to a simple template parser if no LLM is available.
 """
-import json
 from dataclasses import dataclass, field
-from typing import Optional, List
+
 from rich.console import Console
 
 console = Console()
@@ -34,7 +33,7 @@ class ProductionPlan:
     aspect_ratio: str           # "16:9" | "9:16" | "1:1"
     resolution: str            # "1920x1080" | "1080x1920" etc
     content_type: str = "general"  # "movie" | "anime" | "game" | "ad" | etc
-    shots: List[Shot] = field(default_factory=list)
+    shots: list[Shot] = field(default_factory=list)
     voiceover_script: str = "" # Full narration script
     music_description: str = ""
 
@@ -82,20 +81,6 @@ def _heuristic_parse(description: str) -> ProductionPlan:
             content_type = ctype
             break
 
-    # Content type presets
-    content_presets = {
-        "movie": {"default_shots": 8, "default_duration": 120, "voiceover_style": "cinematic"},
-        "animation": {"default_shots": 6, "default_duration": 60, "voiceover_style": "narrator"},
-        "anime": {"default_shots": 6, "default_duration": 90, "voiceover_style": "dramatic"},
-        "game": {"default_shots": 8, "default_duration": 60, "voiceover_style": "hype"},
-        "music_video": {"default_shots": 8, "default_duration": 180, "voiceover_style": None},
-        "ad": {"default_shots": 4, "default_duration": 30, "voiceover_style": "professional"},
-        "product": {"default_shots": 4, "default_duration": 30, "voiceover_style": "professional"},
-        "clothing": {"default_shots": 5, "default_duration": 30, "voiceover_style": "trendy"},
-        "food": {"default_shots": 4, "default_duration": 30, "voiceover_style": "appetizing"},
-        "real_estate": {"default_shots": 6, "default_duration": 60, "voiceover_style": "luxury"},
-    }
-
     # Detect vertical/social formats first
     aspect = "16:9"
     resolution = "1920x1080"
@@ -112,16 +97,16 @@ def _heuristic_parse(description: str) -> ProductionPlan:
     # Detect duration
     duration = 30.0  # Default 30 seconds
     # Match patterns like "15-second", "30 sec", "45s", "2 minute", "90 second"
-    dur_match = re.search(r'(\d+)\s*[-]?\s*(?:second|sec|s)\b', desc_lower)
+    dur_match = re.search(r"\b(\d{1,6})(?:-|\s)?(?:seconds?|sec|s)\b", desc_lower)
     if dur_match:
         duration = float(dur_match.group(1))
     else:
-        dur_match = re.search(r'(\d+)\s*[-]?\s*(?:minute|min)\b', desc_lower)
+        dur_match = re.search(r"\b(\d{1,4})(?:-|\s)?(?:minutes?|min)\b", desc_lower)
         if dur_match:
             duration = float(dur_match.group(1)) * 60
         else:
             # Match bare numbers followed by 's' at word boundary
-            dur_match = re.search(r'\b(\d+)\s*s\b', desc_lower)
+            dur_match = re.search(r"\b(\d{1,6})s\b", desc_lower)
             if dur_match and int(dur_match.group(1)) > 3:
                 duration = float(dur_match.group(1))
 
@@ -170,7 +155,7 @@ def _heuristic_parse(description: str) -> ProductionPlan:
 def plan_to_text(plan: ProductionPlan) -> str:
     """Pretty-print a production plan for the console."""
     lines = [
-        f"\n[bold cyan]The Canvas — Production Plan[/bold cyan]",
+        "\n[bold cyan]The Canvas — Production Plan[/bold cyan]",
         f"  Type: {plan.content_type}",
         f"  Title: {plan.title}",
         f"  Duration: {plan.total_duration_s}s",

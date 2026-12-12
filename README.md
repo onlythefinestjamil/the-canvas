@@ -13,11 +13,54 @@ Give it a text description, get back a finished video with:
 - Optional burned captions
 - Final H.264 export
 
+Guides: [architecture](docs/ARCHITECTURE.md), [GPU and weights](docs/GPU_SETUP.md).
+
 ## How it works
 
 ```
 Prompt → Production Plan → Image/Video per shot → Voiceover → Audio Mix → Composite → Export
 ```
+
+## Which client you are running
+
+Three programs share this repo. Copy the matching example env file and replace every placeholder. Do not commit the copy.
+
+### Desktop studio (Electron)
+
+From the repo root:
+
+```bash
+npm ci
+npm run dev          # Vite on :5173, then Electron
+npm run lint         # tsc --noEmit
+npm test
+npx vite build
+```
+
+Provider keys are entered in Settings. They are stored with the operating system's encrypted store, not in `VITE_*` variables and not in `localStorage`. Checkout stays off until `VITE_STRIPE_PUBLISHABLE_KEY` and `VITE_CHECKOUT_ENDPOINT` are both set, and even then a plan changes only after a checkout session URL comes back.
+
+### Next.js studio
+
+See [frontend/README.md](frontend/README.md). It proxies the engine. The browser does not receive `CANVAS_API_TOKEN`.
+
+### Local engine
+
+```bash
+python -m pip install -r requirements-engine.txt   # API only, no torch
+# full local models: pip install -r requirements.txt
+cp .env.example .env   # then replace CANVAS_API_TOKEN
+export CANVAS_API_TOKEN=replace-with-a-long-random-string
+python web_ui.py       # http://127.0.0.1:8787
+```
+
+`CANVAS_MOCK=1` skips weights and writes a tiny black MP4. `CANVAS_MODEL_DIR`, `CANVAS_OUTPUT_DIR`, and `CANVAS_TEMP_DIR` override `./models`, `./outputs`, and `./temp`.
+
+```bash
+python -m unittest discover -s tests -v
+bash download_models.sh
+```
+
+Docker Compose publishes `127.0.0.1:8787` and `127.0.0.1:3000` only. It reads `CANVAS_API_TOKEN` from the environment or from `.env` and passes that value to both services.
 
 ## Models (all Apache 2.0 / MIT, no patent issues)
 
@@ -52,13 +95,15 @@ pip install torch-directml  # For AMD GPU support
 # 3. Install Kokoro TTS
 pip install kokoro
 
-# 4. Download models to H: drive
+# 4. Download models into the model directory (default: ./models)
 pip install huggingface_hub[cli]
-huggingface-cli download Wan-AI/Wan2.2-T2V-A14B --local-dir H:\models\Wan2.2-T2V-A14B
-huggingface-cli download Wan-AI/Wan2.2-TI2V-5B --local-dir H:\models\Wan2.2-TI2V-5B
-# FLUX.2 Klein, LTX-2.3, Kokoro — same pattern
+huggingface-cli download Wan-AI/Wan2.2-T2V-A14B --local-dir models/Wan-AI_Wan2.2-T2V-A14B
+huggingface-cli download Wan-AI/Wan2.2-TI2V-5B --local-dir models/Wan-AI_Wan2.2-TI2V-5B
+# FLUX.2 Klein, LTX-2.3, Kokoro — same pattern: models/<org>_<repo>
+# Or: bash download_models.sh
+# Another disk: set CANVAS_MODEL_DIR to that path (no drive letter is assumed)
 
-# 5. Edit config.yaml — set model_dir to H:\models
+# 5. Edit config.yaml only if you want a path other than ./models, ./outputs, ./temp
 
 # 6. Run
 python main.py "Create a 30-second promo for Herm's Heavy Hauling junk removal service"

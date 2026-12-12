@@ -7,10 +7,9 @@ Vast.ai: https://vast.ai
 
 Melene sets up the API keys in config.yaml; this code handles the rest.
 """
-import os
 import time
+
 import requests
-from typing import Optional
 from rich.console import Console
 
 console = Console()

@@ -6,7 +6,7 @@ Falls back to OpenAI TTS API if configured.
 """
 import os
 import time
-from typing import Optional
+
 from rich.console import Console
 
 console = Console()
@@ -29,7 +29,7 @@ class AudioEngine:
         repo_id = model_cfg.get("repo_id", "hexgrad/Kokoro-82M")
         local_path = self.config.model_path(repo_id)
 
-        console.print(f"[cyan]Loading Kokoro TTS...[/cyan]")
+        console.print("[cyan]Loading Kokoro TTS...[/cyan]")
 
         # Kokoro uses its own loading mechanism
         # pip install kokoro
@@ -39,8 +39,6 @@ class AudioEngine:
         except ImportError:
             # Fallback: try transformers-based TTS
             console.print("[yellow]Kokoro not installed. Trying transformers TTS...[/yellow]")
-            import torch
-            from transformers import AutoModelForCausalLM, AutoTokenizer
 
             # Use a simple TTS from transformers as fallback
             self._model = {"type": "transformers", "repo": repo_id}
@@ -73,11 +71,11 @@ class AudioEngine:
                 raise RuntimeError("Kokoro not available, trying API fallback")
 
             # Kokoro pipeline
-            from kokoro import KPipeline
             pipeline = self._model
+            if pipeline is None or isinstance(pipeline, dict):
+                raise RuntimeError("Kokoro is not loaded.")
 
             import soundfile as sf
-            import torch
 
             # Generate audio
             audio_data = []
@@ -113,7 +111,6 @@ class AudioEngine:
     def _generate_openai_tts(self, text: str, output_path: str, voice: str, speed: float) -> str:
         """Fallback: OpenAI TTS API."""
         from openai import OpenAI
-        import requests
 
         client = OpenAI()
         start = time.time()

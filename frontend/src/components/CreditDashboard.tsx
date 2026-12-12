@@ -2,7 +2,7 @@
 
 import { useCanvasStore } from "@/store/canvas";
 import { useEffect, useState } from "react";
-import { fetchCredits } from "@/lib/api";
+import { userFacingError } from "@/lib/user-error";
 import { Activity, Cpu, Cloud, DollarSign, TrendingUp } from "lucide-react";
 
 interface HistoryEntry {
@@ -17,20 +17,45 @@ interface HistoryEntry {
 export function CreditDashboard() {
   const { credits, setCredits } = useCanvasStore();
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
+    let cancel = false;
     const load = () => {
-      fetchCredits()
-        .then(setCredits)
-        .catch(() => {});
-      fetch("http://localhost:8787/api/credits")
-        .then((r) => r.json())
-        .then((d) => setHistory(d.entries || []))
-        .catch(() => {});
+      fetch("/api/credits")
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const raw = typeof data?.error === "string" ? data.error : "Could not load generation history.";
+            throw new Error(userFacingError(raw));
+          }
+          return data;
+        })
+        .then((data) => {
+          if (cancel) return;
+          setCredits({
+            totalGenerations: (data.total_local || 0) + (data.total_api || 0),
+            localCount: data.total_local || 0,
+            apiCount: data.total_api || 0,
+            totalCost: data.total_cost || 0,
+          });
+          setHistory(Array.isArray(data.entries) ? data.entries : []);
+          setPhase("ready");
+          setLoadError("");
+        })
+        .catch((err) => {
+          if (cancel) return;
+          setPhase("error");
+          setLoadError(userFacingError(err instanceof Error ? err.message : "Could not load generation history."));
+        });
     };
     load();
     const interval = setInterval(load, 5000);
-    return () => clearInterval(interval);
+    return () => {
+      cancel = true;
+      clearInterval(interval);
+    };
   }, [setCredits]);
 
   const stats = [
@@ -92,16 +117,21 @@ export function CreditDashboard() {
       </div>
 
       {/* History table */}
-      {history.length > 0 ? (
+      {phase === "loading" && history.length === 0 ? (
+        <p className="text-center py-12 text-muted text-sm" role="status">Loading history…</p>
+      ) : phase === "error" && history.length === 0 ? (
+        <p className="text-center py-12 text-danger text-sm" role="alert">{loadError}</p>
+      ) : history.length > 0 ? (
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-sm">
+            <caption className="sr-only">Recent generations</caption>
             <thead>
               <tr className="text-xs text-muted border-b border-border">
-                <th className="text-left py-2 px-3">Type</th>
-                <th className="text-left py-2 px-3">Model</th>
-                <th className="text-left py-2 px-3">Backend</th>
-                <th className="text-right py-2 px-3">Cost</th>
-                <th className="text-right py-2 px-3">Time</th>
+                <th scope="col" className="text-left py-2 px-3">Type</th>
+                <th scope="col" className="text-left py-2 px-3">Model</th>
+                <th scope="col" className="text-left py-2 px-3">Backend</th>
+                <th scope="col" className="text-right py-2 px-3">Cost</th>
+                <th scope="col" className="text-right py-2 px-3">Time</th>
               </tr>
             </thead>
             <tbody>
@@ -128,10 +158,10 @@ export function CreditDashboard() {
                     </span>
                   </td>
                   <td className="py-2.5 px-3 text-right text-success">
-                    ${e.cost_usd.toFixed(2)}
+                    ${Number(e.cost_usd || 0).toFixed(2)}
                   </td>
                   <td className="py-2.5 px-3 text-right text-muted">
-                    {e.duration_seconds.toFixed(1)}s
+                    {Number(e.duration_seconds || 0).toFixed(1)}s
                   </td>
                 </tr>
               ))}

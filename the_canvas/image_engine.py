@@ -6,7 +6,7 @@ API:   fal.ai FLUX endpoint (optional fallback)
 """
 import os
 import time
-from typing import Optional
+
 from rich.console import Console
 
 console = Console()
@@ -84,7 +84,7 @@ class ImageEngine:
         width: int = 1024,
         height: int = 1024,
         num_inference_steps: int = 4,
-        seed: Optional[int] = None,
+        seed: int | None = None,
     ) -> str:
         """
         Generate an image from a text prompt.
@@ -111,7 +111,10 @@ class ImageEngine:
                 generator = torch.Generator(device="cpu").manual_seed(seed)
 
             console.print(f"[cyan]Generating image: {prompt[:80]}...[/cyan]")
-            result = self._pipe(
+            pipe = self._pipe
+            if pipe is None:
+                raise RuntimeError("Image pipeline is not loaded.")
+            result = pipe(
                 prompt=prompt,
                 width=width,
                 height=height,
@@ -156,7 +159,7 @@ class ImageEngine:
             "num_images": 1,
         }
 
-        console.print(f"[cyan]Generating via fal.ai API...[/cyan]")
+        console.print("[cyan]Generating via fal.ai API...[/cyan]")
         start = time.time()
         response = requests.post(
             "https://fal.run/fal-ai/flux/schnell",

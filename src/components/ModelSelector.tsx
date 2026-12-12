@@ -64,6 +64,9 @@ export default function ModelSelector({ value, onChange }: Props) {
               {list.map((m) => (
                 <button
                   key={m.id}
+                  type="button"
+                  aria-disabled={!m.available}
+                  title={m.available ? m.name : `${m.name} is not wired. No request will be sent.`}
                   onClick={() => {
                     onChange(m);
                     setTab(m.category);
@@ -80,11 +83,19 @@ export default function ModelSelector({ value, onChange }: Props) {
                     borderRadius: 6,
                     cursor: 'pointer',
                     textAlign: 'left',
+                    opacity: m.available ? 1 : 0.72,
                   }}
                 >
                   <span style={{ width: 7, height: 7, borderRadius: '50%', background: m.accent, flexShrink: 0 }} />
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '0.8rem', fontWeight: 600 }}>{m.name}</div>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 600 }}>
+                      {m.name}
+                      {!m.available && (
+                        <span style={{ marginLeft: 6, fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#fbbf24' }}>
+                          Not wired
+                        </span>
+                      )}
+                    </div>
                     <div style={{ fontSize: '0.66rem', color: 'var(--text-dim)' }}>{m.description}</div>
                   </div>
                 </button>

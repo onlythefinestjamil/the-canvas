@@ -1,17 +1,25 @@
 "use client";
 
 import { useCanvasStore } from "@/store/canvas";
-import { useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
+import { useEffect } from "react";
 import {
-  createWebSocket,
-  sendGenerationRequest,
   fetchCredits,
+  streamGeneration,
   type GenerationRequest,
 } from "@/lib/api";
+import { applyGenerationMessage } from "@/lib/generation";
+import { userFacingError } from "@/lib/user-error";
+import { streamFailureMessage } from "@/lib/connection";
 import { GeneratePanel } from "@/components/GeneratePanel";
 import { PreviewPanel } from "@/components/PreviewPanel";
-import { CreditDashboard } from "@/components/CreditDashboard";
 import { Header } from "@/components/Header";
+import { LocalGate } from "@/components/LocalGate";
+
+const CreditDashboard = dynamic(
+  () => import("@/components/CreditDashboard").then((mod) => mod.CreditDashboard),
+  { loading: () => <p className="mt-8 text-sm text-muted" role="status">Loading history…</p> },
+);
 
 export default function HomePage() {
   const {
@@ -20,14 +28,11 @@ export default function HomePage() {
     voiceover,
     captions,
     voice,
-    isGenerating,
     setProgress,
     setOutput,
     setGenerating,
     setCredits,
   } = useCanvasStore();
-
-  const wsRef = useRef<WebSocket | null>(null);
 
   // Load credits on mount
   useEffect(() => {
@@ -43,65 +48,52 @@ export default function HomePage() {
     setProgress({ status: "planning", message: "Parsing your prompt..." });
     setOutput(null);
 
-    const ws = createWebSocket();
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      const req: GenerationRequest = {
-        description,
-        quality,
-        voice,
-        voiceover,
-        captions: captions === "none" ? null : captions,
-      };
-      sendGenerationRequest(ws, req);
+    const req: GenerationRequest = {
+      description,
+      quality,
+      voice,
+      voiceover,
+      captions: captions === "none" ? null : captions,
     };
-
-    ws.onmessage = (event) => {
-      const msg = JSON.parse(event.data);
-
-      if (msg.type === "progress") {
+    let finished = false;
+    try {
+      await streamGeneration(req, (raw) => {
+        const applied = applyGenerationMessage(raw as Parameters<typeof applyGenerationMessage>[0]);
+        if (applied.kind === "progress") {
+          setProgress(applied.progress);
+        } else if (applied.kind === "done") {
+          finished = true;
+          setProgress({ status: "done", message: "Complete!" });
+          setOutput(applied.outputPath);
+          fetchCredits().then(setCredits).catch(() => {});
+        } else if (applied.kind === "error") {
+          finished = true;
+          setProgress({ status: "error", message: applied.message, error: applied.message });
+        }
+      });
+      if (!finished) {
         setProgress({
-          status: msg.status as any,
-          message: msg.message || "",
-          shot: msg.shots,
-          totalShots: msg.shots,
-          duration: msg.duration,
-          aspect: msg.aspect,
-          contentType: msg.content_type,
+          status: "error",
+          message: "The engine closed the stream before it finished.",
+          error: "The engine closed the stream before it finished.",
         });
-      } else if (msg.type === "heartbeat") {
-        setProgress((p) => ({ ...p, status: "generating" }));
-      } else if (msg.type === "done") {
-        setProgress({ status: "done", message: "Complete!" });
-        setOutput(msg.output_path || null);
-        setGenerating(false);
-        // Refresh credits
-        fetchCredits().then(setCredits).catch(() => {});
-        ws.close();
-      } else if (msg.type === "error") {
-        setProgress({ status: "error", message: msg.message, error: msg.message });
-        setGenerating(false);
-        ws.close();
       }
-    };
-
-    ws.onerror = () => {
-      setProgress({ status: "error", message: "Connection lost", error: "WebSocket error" });
+    } catch (err) {
+      const name = err instanceof Error ? err.name : "";
+      const online = typeof navigator === "undefined" || navigator.onLine;
+      const message = streamFailureMessage(online, name)
+        || userFacingError(err instanceof Error ? err.message : "Generation failed.");
+      setProgress({ status: "error", message, error: message });
+    } finally {
       setGenerating(false);
-    };
-
-    ws.onclose = () => {
-      if (isGenerating) {
-        setGenerating(false);
-      }
-    };
+    }
   };
 
   return (
+    <LocalGate>
     <div className="min-h-screen bg-bg">
       <Header />
-      <main className="max-w-7xl mx-auto px-6 py-8">
+      <main id="studio-main" className="max-w-7xl mx-auto px-6 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Left: Generation Controls */}
           <div className="space-y-6">
@@ -120,5 +112,6 @@ export default function HomePage() {
         </div>
       </main>
     </div>
+    </LocalGate>
   );
 }

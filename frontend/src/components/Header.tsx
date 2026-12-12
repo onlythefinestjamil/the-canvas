@@ -1,23 +1,42 @@
 "use client";
 
 import { useCanvasStore } from "@/store/canvas";
-import { useEffect, useState } from "react";
-import { fetchCredits, type CreditSummary } from "@/lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { fetchCredits } from "@/lib/api";
+import { engineLink, type LinkKind } from "@/lib/connection";
+import { t } from "@/i18n";
+import Link from "next/link";
 
 export function Header() {
   const { credits, setCredits } = useCanvasStore();
-  const [online, setOnline] = useState(false);
+  const [kind, setKind] = useState<LinkKind>("ready");
+
+  const checkEngine = useCallback(() => {
+    const online = navigator.onLine;
+    if (!online) {
+      setKind("offline");
+      return;
+    }
+    fetch("/api/health", { cache: "no-store" })
+      .then((res) => setKind(engineLink(true, res.status)))
+      .catch(() => setKind(engineLink(navigator.onLine, null)));
+  }, []);
 
   useEffect(() => {
-    // Check if backend is reachable
-    fetch("http://localhost:8787/api/status")
-      .then(() => setOnline(true))
-      .catch(() => setOnline(false));
-
+    const onChange = () => checkEngine();
+    window.addEventListener("online", onChange);
+    window.addEventListener("offline", onChange);
+    queueMicrotask(onChange);
     fetchCredits()
       .then(setCredits)
       .catch(() => {});
-  }, [setCredits]);
+    return () => {
+      window.removeEventListener("online", onChange);
+      window.removeEventListener("offline", onChange);
+    };
+  }, [checkEngine, setCredits]);
+
+  const linkText = kind === "offline" ? t("link.offline") : kind === "engine-down" ? t("link.engineDown") : null;
 
   return (
     <header className="border-b border-border bg-bg2/50 backdrop-blur-md sticky top-0 z-50">
@@ -28,9 +47,17 @@ export function Header() {
             C
           </div>
           <div>
-            <div className="font-bold text-lg gradient-text">The Canvas</div>
-            <div className="text-xs text-muted">AI Creative Studio</div>
+            <h1 className="font-bold text-lg gradient-text">
+              <Link href="/">{t("gate.title")}</Link>
+            </h1>
+            <p className="text-xs text-muted">{t("header.subtitle")}</p>
           </div>
+          <Link href="/privacy" className="text-xs text-muted underline">
+            {t("header.privacy")}
+          </Link>
+          <Link href="/terms" className="text-xs text-muted underline">
+            {t("header.terms")}
+          </Link>
         </div>
 
         {/* Status badges */}
@@ -39,11 +66,11 @@ export function Header() {
           <div className="flex items-center gap-2 text-xs">
             <div
               className={`w-2 h-2 rounded-full ${
-                online ? "bg-success shadow-[0_0_8px_#28e5a0]" : "bg-danger"
+                kind === "ready" ? "bg-success shadow-[0_0_8px_#28e5a0]" : "bg-danger"
               }`}
             />
             <span className="text-muted">
-              {online ? "Engine online" : "Engine offline"}
+              {kind === "ready" ? t("header.engineOnline") : t("header.engineUnreachable")}
             </span>
           </div>
 
@@ -51,24 +78,24 @@ export function Header() {
           {credits && (
             <div className="flex items-center gap-3 text-xs">
               <div className="px-3 py-1.5 rounded-lg bg-card border border-border">
-                <span className="text-muted">Gen: </span>
+                <span className="text-muted">{t("header.generations")}</span>
                 <span className="text-white font-semibold">
                   {credits.totalGenerations}
                 </span>
               </div>
               <div className="px-3 py-1.5 rounded-lg bg-card border border-border">
-                <span className="text-muted">Cost: </span>
+                <span className="text-muted">{t("header.cost")}</span>
                 <span className="text-success font-semibold">
                   ${credits.totalCost.toFixed(2)}
                 </span>
               </div>
               {credits.apiCount > 0 && (
                 <div className="px-3 py-1.5 rounded-lg bg-card border border-border">
-                  <span className="text-muted">Local: </span>
+                  <span className="text-muted">{t("header.local")}</span>
                   <span className="text-success">
                     {credits.localCount}
                   </span>
-                  <span className="text-muted"> / API: </span>
+                  <span className="text-muted">{t("header.api")}</span>
                   <span className="text-accent2">
                     {credits.apiCount}
                   </span>
@@ -78,6 +105,18 @@ export function Header() {
           )}
         </div>
       </div>
+      {linkText && (
+        <div className="border-t border-border bg-bg px-6 py-2 flex items-center justify-between gap-4" role="status">
+          <p className="text-sm text-white">{linkText}</p>
+          <button
+            type="button"
+            onClick={checkEngine}
+            className="px-3 py-1.5 rounded-lg border border-border text-xs text-white hover:border-accent"
+          >
+            {t("header.reconnect")}
+          </button>
+        </div>
+      )}
     </header>
   );
 }

@@ -1,8 +1,26 @@
 node_modules/
 dist/
 release/
+frontend/.next/
 *.log
 .DS_Store
 .env
 .env.*
+!.env.example
+__pycache__/
+*.py[cod]
+*.tsbuildinfo
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.coverage.*
+.next/
+*.tsbuildinfo
+outputs/
+test-results/
+.e2e-output/
+.e2e-temp/
+.e2e-models/
 

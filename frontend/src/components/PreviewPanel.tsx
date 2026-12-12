@@ -2,32 +2,32 @@
 
 import { useCanvasStore } from "@/store/canvas";
 import { cn } from "@/lib/utils";
+import { userFacingError } from "@/lib/user-error";
 import { Sparkles, Loader2, CheckCircle2, AlertCircle, Film } from "lucide-react";
 
 export function PreviewPanel() {
-  const { progress, outputUrl, isGenerating } = useCanvasStore();
+  const { progress, outputUrl } = useCanvasStore();
 
   // Idle state
   if (progress.status === "idle" && !outputUrl) {
     return (
       <div className="glass rounded-2xl p-6 min-h-[400px] flex flex-col items-center justify-center">
-        <Film className="w-16 h-16 text-muted/30 mb-4" />
+        <Film className="w-16 h-16 text-muted/30 mb-4" aria-hidden="true" />
         <h3 className="text-lg font-semibold text-muted">Preview</h3>
-        <p className="text-sm text-muted/60 mt-2 text-center max-w-xs">
- Your generated content will appear here in real-time
+        <p className="text-sm text-muted mt-2 text-center max-w-xs">
+          Your generated content will appear here. Nothing is running yet.
         </p>
       </div>
     );
   }
 
-  // Error state
   if (progress.status === "error") {
     return (
-      <div className="glass rounded-2xl p-6 min-h-[400px] flex flex-col items-center justify-center">
-        <AlertCircle className="w-16 h-16 text-danger mb-4" />
-        <h3 className="text-lg font-semibold text-danger">Generation Failed</h3>
+      <div className="glass rounded-2xl p-6 min-h-[400px] flex flex-col items-center justify-center" role="alert">
+        <AlertCircle className="w-16 h-16 text-danger mb-4" aria-hidden="true" />
+        <h3 className="text-lg font-semibold text-danger">Generation failed</h3>
         <p className="text-sm text-muted mt-2 text-center max-w-xs">
-          {progress.error || progress.message}
+          {userFacingError(progress.error || progress.message || "Generation failed.")}
         </p>
       </div>
     );
@@ -37,7 +37,7 @@ export function PreviewPanel() {
   if (progress.status === "done" && outputUrl) {
     const filename = outputUrl.split(/[/\\]/).pop() || "output.mp4";
     return (
-      <div className="glass rounded-2xl p-6">
+      <div className="glass rounded-2xl p-6" data-testid="result">
         <div className="flex items-center gap-2 mb-4">
           <CheckCircle2 className="w-5 h-5 text-success" />
           <h3 className="text-lg font-semibold text-success">Complete!</h3>
@@ -50,9 +50,7 @@ export function PreviewPanel() {
         >
           <source src={`/api/output/${filename}`} type="video/mp4" />
         </video>
-        <div className="mt-3 text-xs text-muted">
-          Saved: {outputUrl}
-        </div>
+        <p className="mt-3 text-xs text-muted">Saved as {filename}</p>
       </div>
     );
   }
@@ -69,7 +67,7 @@ export function PreviewPanel() {
   );
 
   return (
-    <div className="glass rounded-2xl p-6 min-h-[400px]">
+    <div className="glass rounded-2xl p-6 min-h-[400px]" role="status" aria-live="polite">
       {/* Progress header */}
       <div className="flex items-center gap-3 mb-6">
         <Loader2 className="w-5 h-5 text-accent animate-spin" />

@@ -3,23 +3,21 @@ Credit Tracker — logs the cost of every generation.
 Local models are free ($0.00). API fallbacks cost money.
 """
 import json
-import os
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 
 class CreditTracker:
     """Tracks generation costs across all Canvas runs."""
 
-    def __init__(self, log_path: str = "H:/canvas-outputs/credits.json"):
+    def __init__(self, log_path: str = "outputs/credits.json"):
         self.log_path = Path(log_path)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.entries = self._load()
 
     def _load(self) -> list:
         if self.log_path.exists():
-            with open(self.log_path, "r") as f:
+            with open(self.log_path) as f:
                 return json.load(f)
         return []
 
@@ -36,7 +34,7 @@ class CreditTracker:
         prompt: str = "",
         output_path: str = "",
         duration_s: float = 0.0,
-        metadata: Optional[dict] = None,
+        metadata: dict | None = None,
     ):
         """Log a generation event."""
         entry = {
@@ -79,3 +77,18 @@ class CreditTracker:
             f"  API (paid): {api}\n"
             f"  Total cost: ${cost:.2f}\n"
         )
+
+
+PUBLIC_CREDIT_FIELDS = (
+    "timestamp",
+    "capability",
+    "model",
+    "backend",
+    "cost_usd",
+    "duration_seconds",
+)
+
+
+def public_credit_entry(entry: dict) -> dict:
+    """Drop prompt text and filesystem paths before a credits response."""
+    return {key: entry.get(key) for key in PUBLIC_CREDIT_FIELDS}
