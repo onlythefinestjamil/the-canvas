@@ -15,6 +15,8 @@ const COPY: Record<string, string> = {
   too_many_jobs: "A generation is already running. Wait for it to finish.",
   duration_too_long: "That video is longer than this install allows.",
   resolution_too_high: "That resolution is larger than this install allows.",
+  timed_out: "Generation took too long and was stopped.",
+  cancelled: "Generation was cancelled.",
 };
 
 /** Sentences we wrote. Engine exception text is never shown. */

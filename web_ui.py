@@ -33,6 +33,7 @@ from the_canvas.http_guard import (
     public_error,
 )
 from the_canvas.job_limits import JobSlots, max_concurrent, max_duration_s, max_edge, parse_resolution, size_error
+from the_canvas.jobs import JobCancelled, JobRunner, JobTimedOut, job_timeout_s
 from the_canvas.messages import progress_envelope
 from the_canvas.mock_render import mock_enabled
 from the_canvas.pipeline import ContentRefused
@@ -87,6 +88,21 @@ def _peer(request: Request) -> str:
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
+
+
+def run_create(pipeline, description, quality, voice, voiceover, captions, cancel: threading.Event) -> str:
+    runner = JobRunner(job_timeout_s(), retries=1)
+    return runner.run(
+        lambda flag: pipeline.create(
+            description=description,
+            quality=quality,
+            voice=voice,
+            include_voiceover=voiceover,
+            caption_style=captions,
+            cancel=flag,
+        ),
+        cancel,
+    )
 
 
 def plan_limit(description: str) -> str | None:
@@ -238,18 +254,26 @@ async def generate_rest(
     try:
         try:
             p = get_pipeline()
-            output = p.create(
-                description=req.description,
-                quality=req.quality,
-                voice=req.voice,
-                include_voiceover=req.voiceover,
-                caption_style=req.captions,
+            output = run_create(
+                p,
+                req.description,
+                req.quality,
+                req.voice,
+                req.voiceover,
+                req.captions,
+                threading.Event(),
             )
             log_event("generate", status="done", transport="http")
             return JSONResponse({"status": "done", "output_path": output})
         except ContentRefused:
             log_event("generate", status="refused", code="content_refused", transport="http")
             return JSONResponse(client_code("content_refused"), status_code=400)
+        except JobTimedOut:
+            log_event("generate", status="error", code="timed_out", transport="http")
+            return JSONResponse(client_code("timed_out"), status_code=504)
+        except JobCancelled:
+            log_event("generate", status="error", code="cancelled", transport="http")
+            return JSONResponse(client_code("cancelled"), status_code=499)
         except Exception as e:
             log_event(
                 "generate",
@@ -374,12 +398,14 @@ async def _run_generation(ws, description, quality, voice, include_voiceover, ca
                 "content_type": plan.content_type,
             })
 
-            output = p.create(
-                description=description,
-                quality=quality,
-                voice=voice,
-                include_voiceover=include_voiceover,
-                caption_style=caption_style,
+            output = run_create(
+                p,
+                description,
+                quality,
+                voice,
+                include_voiceover,
+                caption_style,
+                threading.Event(),
             )
 
             send("done", "Complete", {"output_path": output})
@@ -387,6 +413,12 @@ async def _run_generation(ws, description, quality, voice, include_voiceover, ca
         except ContentRefused:
             send("error", "", client_code("content_refused"))
             log_event("generate", status="refused", code="content_refused", transport="websocket")
+        except JobTimedOut:
+            send("error", "", client_code("timed_out"))
+            log_event("generate", status="error", code="timed_out", transport="websocket")
+        except JobCancelled:
+            send("error", "", client_code("cancelled"))
+            log_event("generate", status="error", code="cancelled", transport="websocket")
         except Exception as e:
             send("error", "", client_code("generation_failed"))
             log_event(

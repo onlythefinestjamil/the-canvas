@@ -70,6 +70,8 @@ def client_code(code: str) -> dict:
         "too_many_jobs",
         "duration_too_long",
         "resolution_too_high",
+        "timed_out",
+        "cancelled",
     }
     safe = code if code in allowed else "generation_failed"
     return {"code": safe}

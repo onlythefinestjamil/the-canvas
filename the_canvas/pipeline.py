@@ -4,6 +4,7 @@ Pipeline — orchestrates the full The Canvas generation flow.
 Prompt → Plan → Image/Video per shot → Voiceover → Audio mix → Composite → Export
 """
 import os
+import threading
 import time
 
 from rich.console import Console
@@ -12,14 +13,23 @@ from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 from .audio_engine import AudioEngine
 from .compositor import Compositor
 from .config import CanvasConfig
+from .content_policy import prompt_refusal
 from .credit_tracker import CreditTracker
 from .image_engine import ImageEngine
+from .jobs import JobCancelled, cleanup_stale, stale_after_s
 from .mock_render import mock_enabled, write_placeholder
 from .paths import project_slug
 from .prompt_parser import ProductionPlan, parse_prompt, plan_to_text
 from .video_engine import VideoEngine
 
 console = Console()
+
+
+class ContentRefused(Exception):
+    """The prompt matched the local blocklist. The message is a code, not the prompt."""
+
+    def __init__(self) -> None:
+        super().__init__("content_refused")
 
 
 class CanvasPipeline:
@@ -45,6 +55,7 @@ class CanvasPipeline:
         voice: str = "af_heart",
         include_voiceover: bool = True,
         caption_style: str | None = None,
+        cancel: threading.Event | None = None,
     ) -> str:
         """
         Create a complete video from a text description.
@@ -63,6 +74,13 @@ class CanvasPipeline:
             Path to the final exported video
         """
         total_start = time.time()
+        if prompt_refusal(description):
+            raise ContentRefused()
+        if cancel is not None and cancel.is_set():
+            raise JobCancelled()
+        age = stale_after_s()
+        cleanup_stale(self.config.temp_dir, age)
+        cleanup_stale(self.config.output_dir, age)
         console.print("\n[bold cyan]═══ The Canvas ═══[/bold cyan]\n")
 
         if mock_enabled():
@@ -111,6 +129,8 @@ class CanvasPipeline:
             task = progress.add_task("Generating shots...", total=len(plan.shots))
 
             for shot in plan.shots:
+                if cancel is not None and cancel.is_set():
+                    raise JobCancelled()
                 clip_path = os.path.join(project_dir, f"shot_{shot.id:03d}.mp4")
 
                 if shot.needs_video:
