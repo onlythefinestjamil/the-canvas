@@ -1,6 +1,16 @@
-const { app, BrowserWindow, ipcMain, dialog, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const {
+  cleanSaveRequest,
+  cleanSaveBuffer,
+  cleanProviderKeys,
+  contentSecurityPolicy,
+  navigationAllowed,
+} = require('./shell-policy');
+
+const dev = process.env.NODE_ENV === 'development';
+const appRoot = path.resolve(__dirname, '../dist');
 
 let mainWindow = null;
 
@@ -15,19 +25,38 @@ function createWindow() {
     backgroundColor: '#0a0a0a',
     webPreferences: {
       nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      nodeIntegrationInSubFrames: false,
       contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
       preload: path.join(__dirname, 'preload.js'),
     },
   });
 
-  if (process.env.NODE_ENV === 'development') {
-    mainWindow.loadURL('http://localhost:5173');
+  const contents = mainWindow.webContents;
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-navigate', (event, url) => {
+    if (!navigationAllowed(url, { dev, appRoot })) event.preventDefault();
+  });
+  contents.session.setPermissionRequestHandler((_webContents, _permission, callback) => {
+    callback(false);
+  });
+
+  if (dev) {
+    mainWindow.loadURL('http://127.0.0.1:5173');
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+    mainWindow.loadFile(path.join(appRoot, 'index.html'));
   }
 }
 
 app.whenReady().then(() => {
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const headers = details.responseHeaders || {};
+    headers['Content-Security-Policy'] = [contentSecurityPolicy(dev)];
+    callback({ responseHeaders: headers });
+  });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -39,22 +68,25 @@ app.on('window-all-closed', () => {
 });
 
 // IPC for saving files (legacy string path)
-ipcMain.handle('save-file', async (event, { defaultName, extension }) => {
+ipcMain.handle('save-file', async (_event, payload) => {
+  const clean = cleanSaveRequest(payload);
+  if (!clean) return { canceled: true, reason: 'invalid' };
   const result = await dialog.showSaveDialog(mainWindow, {
-    defaultPath: defaultName,
-    filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+    defaultPath: clean.defaultName,
+    filters: [{ name: clean.extension.toUpperCase(), extensions: [clean.extension] }],
   });
   return result;
 });
 
-// IPC for saving a binary buffer to disk
-ipcMain.handle('save-buffer', async (event, { defaultName, buffer, extension }) => {
+ipcMain.handle('save-buffer', async (_event, payload) => {
+  const clean = cleanSaveBuffer(payload);
+  if (!clean) return { canceled: true, reason: 'invalid' };
   const result = await dialog.showSaveDialog(mainWindow, {
-    defaultPath: defaultName,
-    filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+    defaultPath: clean.defaultName,
+    filters: [{ name: clean.extension.toUpperCase(), extensions: [clean.extension] }],
   });
   if (result.canceled || !result.filePath) return { canceled: true };
-  await fs.promises.writeFile(result.filePath, Buffer.from(buffer));
+  await fs.promises.writeFile(result.filePath, Buffer.from(clean.buffer));
   return { canceled: false, filePath: result.filePath };
 });
 
@@ -67,20 +99,17 @@ ipcMain.handle('secrets-load', () => {
   const file = secretsFile();
   if (!fs.existsSync(file)) return { ok: true, keys: {} };
   try {
-    const keys = JSON.parse(safeStorage.decryptString(fs.readFileSync(file)));
-    return { ok: true, keys: keys && typeof keys === 'object' ? keys : {} };
+    const keys = cleanProviderKeys(JSON.parse(safeStorage.decryptString(fs.readFileSync(file))));
+    return { ok: true, keys: keys || {} };
   } catch {
     return { ok: false, reason: 'unreadable' };
   }
 });
 
-ipcMain.handle('secrets-save', (event, keys) => {
+ipcMain.handle('secrets-save', (_event, keys) => {
   if (!safeStorage.isEncryptionAvailable()) return { ok: false, reason: 'unavailable' };
-  if (!keys || typeof keys !== 'object') return { ok: false, reason: 'invalid' };
-  const clean = {};
-  for (const [id, value] of Object.entries(keys)) {
-    if (typeof value === 'string' && value.trim()) clean[id] = value.trim();
-  }
+  const clean = cleanProviderKeys(keys);
+  if (!clean) return { ok: false, reason: 'invalid' };
   fs.writeFileSync(secretsFile(), safeStorage.encryptString(JSON.stringify(clean)));
   return { ok: true };
 });
