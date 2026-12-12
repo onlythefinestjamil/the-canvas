@@ -11,3 +11,9 @@ __pycache__/
 *.py[cod]
 *.tsbuildinfo
 
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.next/
+*.tsbuildinfo
+
