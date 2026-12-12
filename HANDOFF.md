@@ -16,6 +16,17 @@ Checked against the current tree, not only the evening re-check of `7a73a1f`.
 6. A full-history scan of added lines (private keys, AWS, Google, OpenAI, GitHub, Slack, Stripe live, Hugging Face, npm, fal-shaped keys, and high-entropy assigned credentials) found no committed live key. No `.env` file other than the examples was ever added. Nothing in this repo needs rotation because of a committed value.
 7. `npm audit` before the dependency bumps: root 0 critical, 10 high, 15 moderate (25 total). `frontend/` 0 total.
 
+## Batch 3, group B (product quality)
+
+Already on the branch before this pass, and re-checked: image-editor Save and Copy bake the filters (`9013c2f`), `CANVAS_MOCK=1` skips weights (`57d7bd6`), and CI runs the Playwright smoke test (`7e9de4c`).
+
+- `361b36f` keeps unwired desktop models from generating, including the keyboard shortcut, and shows why. The Next studio lists SadTalker and voice clone as disabled with an explanation.
+- `1076a86` adds a voice and likeness consent gate. It stays hidden unless `VITE_CANVAS_VOICE_CONSENT` or `NEXT_PUBLIC_CANVAS_VOICE_CONSENT` is `1`, `true`, or `yes`. The gate never calls a cloning function and does not upload a sample.
+- `3f5f731` shows loading, empty, and error states. User-visible text drops stack traces, filesystem paths, and token fragments. History loads through `/api/credits` on the Next server.
+- `b029531` rejects an oversized POST body even when `Content-Length` is missing or junk. A websocket failure is logged without the exception text. `GET /api/health` is unchanged and returns no secrets.
+- `8b0dca4` finishes `.env.example` and `frontend/.env.example` with placeholders, and adds per-client setup in the root README and `frontend/README.md`.
+- `3cb73fb` gives the Next app a title template, description, noindex while the legal pages are drafts, lighter muted text, a skip link, and named controls.
+
 ## Batch 2 progress
 
 - Image editor Save and Copy bake brightness, contrast, saturation, and zoom into the PNG. The preview filter string and the crop math are covered by `tests/node/adjust.test.mjs`.
@@ -104,9 +115,9 @@ These still need a product decision or a later pass. Billing was not touched: ch
 - **Real accounts.** PBKDF2 hashes and credits still live on the device. Deletion does not reach a server. The Next proxy is not a per-user login.
 - **Real checkout.** Pro ($29) and Pro Max ($99) are still on screen. Nothing confirms a payment. Leave it unwired until Jamil sets up a processor outside this repo.
 - **A render that finishes on a GPU.** The socket contract and the ticket flow work. The pipeline still needs weights on disk and a machine that can run them. The desktop app refuses every video model.
-- **Voice cloning / SadTalker** is named and not built. The drafts say a future upload must ask for permission. There is no consent checkbox because there is no upload.
+- **Voice cloning / SadTalker** is still not built. The consent gate is hidden until its flag is on, and even then it refuses the job.
 - **`ModelRouter.route()` is unused.** Vast.ai raises `NotImplementedError`. The prompt parser does not call an LLM.
-- **Exception text** from a failed generation can still be returned to the client. Stack traces are stripped, but the first line of an exception can still be shown.
+- **A short engine error line** can still reach the client after paths and tokens are redacted. Stack traces are not shown.
 - **Inside the Compose network** the engine binds `0.0.0.0` so the frontend container can reach it. The published ports are `127.0.0.1` only. CORS is an allow-list, not `*`.
 - **Side branches** `origin/feat/video-editor` and `origin/feat/photoshop-editor` were not merged and were not edited.
 
