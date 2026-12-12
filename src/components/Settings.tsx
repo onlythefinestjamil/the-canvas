@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Settings as SettingsIcon, Key, X, Eye, EyeOff } from 'lucide-react';
 import { MODELS } from '../lib/models';
@@ -13,6 +13,8 @@ interface Props {
   onSave: (s: Settings) => void;
   plan: Plan;
   onSelectPlan: (p: Plan) => void;
+  planMessage?: string;
+  onDeleteAccount?: (password: string) => Promise<void>;
 }
 
 const PROVIDER_KEYS = [
@@ -28,19 +30,52 @@ const PROVIDER_KEYS = [
   { id: 'minimax', label: 'MiniMax' },
 ];
 
-export default function SettingsPanel({ settings, onSave, plan, onSelectPlan }: Props) {
+export default function SettingsPanel({ settings, onSave, plan, onSelectPlan, planMessage, onDeleteAccount }: Props) {
   const [open, setOpen] = useState(false);
   const [keys, setKeys] = useState<Record<string, string>>(settings.apiKeys);
   const [visible, setVisible] = useState<Record<string, boolean>>({});
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+
+  useEffect(() => {
+    if (!open) setKeys({ ...settings.apiKeys });
+  }, [open, settings]);
+
+  const openPanel = () => {
+    setKeys({ ...settings.apiKeys });
+    setDeletePassword('');
+    setDeleteError('');
+    setOpen(true);
+  };
 
   const handleSave = () => {
-    onSave({ ...settings, apiKeys: keys });
+    const apiKeys: Record<string, string> = {};
+    for (const [id, value] of Object.entries(settings.apiKeys)) {
+      const trimmed = value.trim();
+      if (trimmed) apiKeys[id] = trimmed;
+    }
+    for (const [id, value] of Object.entries(keys)) {
+      const trimmed = value.trim();
+      if (trimmed) apiKeys[id] = trimmed;
+    }
+    onSave({ ...settings, apiKeys });
     setOpen(false);
+  };
+
+  const handleDelete = async () => {
+    if (!onDeleteAccount) return;
+    setDeleteError('');
+    try {
+      await onDeleteAccount(deletePassword);
+      setOpen(false);
+    } catch (err) {
+      setDeleteError(String((err as Error).message || err));
+    }
   };
 
   return (
     <>
-      <button onClick={() => setOpen(true)} className="icon-btn">
+      <button onClick={openPanel} className="icon-btn">
         <SettingsIcon size={14} />
         Settings
       </button>
@@ -73,7 +108,7 @@ export default function SettingsPanel({ settings, onSave, plan, onSelectPlan }: 
               </div>
 
               <p style={{ fontSize: '0.74rem', color: 'var(--text-dim)', marginBottom: '0.9rem' }}>
-                Keys are stored locally and sent only to the provider you call.
+                Keys stay on this device and are sent only to the provider you call. Blank fields are left unchanged — they do not erase a saved key.
               </p>
 
               {PROVIDER_KEYS.map((p) => (
@@ -123,6 +158,32 @@ export default function SettingsPanel({ settings, onSave, plan, onSelectPlan }: 
                   </button>
                 ))}
               </div>
+              {planMessage && (
+                <p style={{ fontSize: '0.72rem', color: '#f87171', marginTop: '0.7rem' }}>{planMessage}</p>
+              )}
+              <p style={{ fontSize: '0.66rem', color: 'var(--text-dim)', marginTop: '0.6rem' }}>
+                Paid plans are not applied until a configured checkout confirms payment. This build does not simulate a successful charge.
+              </p>
+
+              {onDeleteAccount && (
+                <div style={{ marginTop: '1rem', paddingTop: '0.8rem', borderTop: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, marginBottom: '0.35rem' }}>Delete local account</div>
+                  <p style={{ fontSize: '0.66rem', color: 'var(--text-dim)', marginBottom: '0.4rem' }}>
+                    Removes this account from this device only. There is no server copy.
+                  </p>
+                  <div style={{ display: 'flex', gap: '0.4rem' }}>
+                    <input
+                      type="password"
+                      value={deletePassword}
+                      placeholder="Password to confirm"
+                      onChange={(e) => setDeletePassword(e.target.value)}
+                      style={{ flex: 1, padding: '0.5rem 0.7rem', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 6, fontSize: '0.8rem' }}
+                    />
+                    <button type="button" onClick={handleDelete} className="btn ghost">Delete</button>
+                  </div>
+                  {deleteError && <p style={{ fontSize: '0.72rem', color: '#f87171', marginTop: '0.4rem' }}>{deleteError}</p>}
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1.2rem', gap: '0.6rem' }}>
                 <button onClick={() => setOpen(false)} className="btn ghost">Cancel</button>
@@ -130,7 +191,7 @@ export default function SettingsPanel({ settings, onSave, plan, onSelectPlan }: 
               </div>
 
               <div style={{ marginTop: '0.8rem', fontSize: '0.6rem', color: 'var(--text-dim)' }}>
-                {MODELS.length} models · keys & plan stored locally for this demo build.
+                {MODELS.length} models · local demo only. Keys and the plan stay on this device.
               </div>
             </motion.div>
           </motion.div>

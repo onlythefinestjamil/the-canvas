@@ -11,7 +11,7 @@ export interface PlanInfo {
 
 export const PLANS: PlanInfo[] = [
   { id: 'free', name: 'Free', price: 0, priceLabel: '$0', monthlyCredits: 3, blurb: 'Try the studio — 3 generations / month.' },
-  { id: 'pro', name: 'Pro', price: 29, priceLabel: '$29', monthlyCredits: 50, blurb: '50 generations / month, all models.' },
+  { id: 'pro', name: 'Pro', price: 29, priceLabel: '$29', monthlyCredits: 50, blurb: '50 generations / month, all wired models.' },
   { id: 'promax', name: 'Pro Max', price: 99, priceLabel: '$99', monthlyCredits: 0, blurb: 'Unlimited generations, priority rendering.' },
 ];
 
@@ -19,19 +19,50 @@ export function planInfo(plan: Plan): PlanInfo {
   return PLANS.find((p) => p.id === plan) || PLANS[0];
 }
 
+export interface CheckoutResult {
+  ok: boolean;
+  error?: string;
+}
+
 /**
- * Begin a Stripe Checkout session. If STRIPE_PUBLISHABLE_KEY is configured
- * (e.g. via env at build) this would redirect to hosted checkout; without a
- * backend + key it falls back to a local demo upgrade that simulates success.
+ * Paid checkout is fail-closed. A plan changes only after a configured backend
+ * returns a Checkout Session URL. This function never reports a successful charge.
  */
-export async function startCheckout(plan: Plan): Promise<{ ok: boolean; error?: string }> {
-  // Real path would be: load Stripe.js with the publishable key, call the
-  // backend /api/checkout to create a Session, then redirect to the Session
-  // URL. For this demo build there is no backend, so we simulate the upgrade.
+export async function startCheckout(plan: Plan): Promise<CheckoutResult> {
+  if (plan === 'free') return { ok: true };
+
+  const publishable = (import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || '').trim();
+  const endpoint = (import.meta.env.VITE_CHECKOUT_ENDPOINT || '').trim();
+  if (!publishable || !endpoint) {
+    return {
+      ok: false,
+      error: 'Billing is not configured. Set VITE_STRIPE_PUBLISHABLE_KEY and VITE_CHECKOUT_ENDPOINT. No charge was made and your plan was not changed.',
+    };
+  }
+
   try {
-    await new Promise((r) => setTimeout(r, 700));
-    return { ok: true };
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan }),
+    });
+    if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.text()).slice(0, 180);
+      } catch {
+        /* ignore */
+      }
+      return { ok: false, error: `Checkout failed (${res.status}). ${detail} No charge was confirmed and your plan was not changed.` };
+    }
+    const json = (await res.json().catch(() => ({}))) as { url?: unknown };
+    if (typeof json.url === 'string' && json.url.startsWith('https://')) {
+      window.location.assign(json.url);
+      return { ok: false, error: 'Redirecting to checkout. Your plan changes only after payment is confirmed.' };
+    }
+    return { ok: false, error: 'Checkout did not return a session URL. Your plan was not changed.' };
   } catch (e) {
-    return { ok: false, error: String(e) };
+    const message = e instanceof Error ? e.message : String(e);
+    return { ok: false, error: `Checkout request failed: ${message} Your plan was not changed.` };
   }
 }

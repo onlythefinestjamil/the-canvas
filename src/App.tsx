@@ -9,7 +9,7 @@ import PromptHistory from './components/PromptHistory';
 import { MODELS } from './lib/models';
 import { runBatch } from './lib/batch';
 import { loadGallery, saveGallery, loadSettings, saveSettings } from './lib/storage';
-import { loadUser, saveUser, logOut, upgradePlan } from './lib/auth';
+import { loadUser, saveUser, logOut, upgradePlan, deleteAccount } from './lib/auth';
 import { creditsRemaining, canGenerate, resetUsage, usedThisMonth } from './lib/credits';
 import { startCheckout, planInfo } from './lib/billing';
 import BrandMark from './components/BrandMark';
@@ -24,6 +24,7 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [planMessage, setPlanMessage] = useState('');
 
   useEffect(() => {
     setItems(loadGallery());
@@ -87,15 +88,32 @@ export default function App() {
         return;
       }
       if (p === user.plan) return;
+      setPlanMessage('');
       const res = await startCheckout(p);
-      if (res.ok) {
-        const updated = upgradePlan(p);
-        if (p !== 'free') resetUsage();
-        if (updated) {
-          setUser(updated);
-          setItems((prev) => [...prev]);
-        }
+      if (!res.ok) {
+        setPlanMessage(res.error || 'Checkout failed. Your plan was not changed.');
+        return;
       }
+      const updated = upgradePlan(p);
+      if (!updated) {
+        setPlanMessage('Could not save the plan on this device. Your plan was not changed.');
+        return;
+      }
+      if (p !== 'free') resetUsage();
+      setUser(updated);
+      setItems((prev) => [...prev]);
+      setPlanMessage(p === 'free' ? 'Plan set to Free on this device. No charge was made.' : '');
+    },
+    [user]
+  );
+
+  const handleDeleteAccount = useCallback(
+    async (password: string) => {
+      if (!user) throw new Error('Not signed in.');
+      await deleteAccount(user.email, password);
+      setUser(null);
+      setPlanMessage('');
+      setAuthOpen(true);
     },
     [user]
   );
@@ -157,7 +175,7 @@ export default function App() {
             <button onClick={() => setAuthOpen(true)} className="btn">Sign in</button>
           )}
 
-          <SettingsPanel settings={settings} onSave={handleSaveSettings} plan={user?.plan || 'free'} onSelectPlan={handleSelectPlan} />
+          <SettingsPanel settings={settings} onSave={handleSaveSettings} plan={user?.plan || 'free'} onSelectPlan={handleSelectPlan} planMessage={planMessage} onDeleteAccount={user ? handleDeleteAccount : undefined} />
         </div>
       </header>
 

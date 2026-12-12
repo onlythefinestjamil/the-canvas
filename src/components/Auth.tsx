@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Sparkles, LogIn } from 'lucide-react';
 import { signUp, logIn } from '../lib/auth';
-import { PLANS } from '../lib/billing';
+import { PLANS, startCheckout } from '../lib/billing';
 import type { AuthUser, Plan } from '../types';
 
 interface Props {
@@ -18,11 +18,18 @@ export default function Auth({ open, onClose, onAuth }: Props) {
   const [plan, setPlan] = useState<Plan>('free');
   const [error, setError] = useState('');
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     try {
-      const u = mode === 'signup' ? signUp(email, password) : logIn(email, password);
+      if (mode === 'signup' && plan !== 'free') {
+        const u = await signUp(email, password, 'free');
+        onAuth(u);
+        const res = await startCheckout(plan);
+        setError(res.error || 'Paid plan was not applied. You are on Free. No charge was made.');
+        return;
+      }
+      const u = mode === 'signup' ? await signUp(email, password, plan) : await logIn(email, password);
       onAuth(u);
       onClose();
     } catch (err) {
@@ -108,7 +115,7 @@ export default function Auth({ open, onClose, onAuth }: Props) {
             </form>
 
             <p style={{ marginTop: '0.8rem', fontSize: '0.6rem', color: 'var(--text-dim)', textAlign: 'center' }}>
-              Demo auth — credentials & plan are stored locally.
+              Local demo only — not a cloud account. The password is hashed on this device. A paid plan is not applied until checkout is confirmed, and checkout is not configured in this build.
             </p>
           </motion.div>
         </motion.div>
