@@ -63,6 +63,26 @@ CI (`.github/workflows/ci.yml`) runs desktop lint, Node tests with a coverage ta
 
 Batch 4 added Ruff and mypy, stricter TypeScript (`noUnusedLocals`, `noUnusedParameters`, `noImplicitOverride`, `noImplicitReturns`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Dependabot, CodeQL, a prompt blocklist, per-client job caps, and job cancel/timeout/retry/cleanup. See `docs/ARCHITECTURE.md` and `docs/GPU_SETUP.md`.
 
+## Coverage
+
+Measured on 2026-12-12 with the CI commands (`coverage report` for `the_canvas`, and `node --test --experimental-test-coverage` for the TypeScript and Electron files the suite imports). Coverage is printed and does not fail the job.
+
+Before the batch 5 tests:
+
+| Suite | Line coverage | Thin spots |
+|---|---|---|
+| Python `the_canvas` | 53% (1,068 statements, 500 missed) | `cloud_gpu.py` 0%, `video_engine.py` 14%, `image_engine.py` 16%, `audio_engine.py` 21%, `compositor.py` 25%, `pipeline.py` 35% |
+| Node | 89.52% of imported files | `adjust.ts` 72%, `storage.ts` 79%, `auth.ts` 85%. `billing.ts` was not imported, so it was absent from the report. |
+
+After:
+
+| Suite | Line coverage | Same spots |
+|---|---|---|
+| Python `the_canvas` | 93% (77 missed) | `cloud_gpu.py` 100%, `compositor.py` 100%, `video_engine.py` 96%, `image_engine.py` 91%, `audio_engine.py` 81%, `pipeline.py` 99% |
+| Node | 93.65% of imported files | `adjust.ts` 100%, `storage.ts` 94%, `auth.ts` 92%. `billing.ts` is now in the report at 63%. The test covers the fail-closed path only. The fetch branch stays unrun because no checkout endpoint is configured. |
+
+The new Python tests fake torch, diffusers, FFmpeg, and HTTP. They do not download weights and they do not call a provider.
+
 ## Launch checklist
 
 ### Done on this branch

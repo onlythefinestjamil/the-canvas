@@ -8,7 +8,7 @@ globalThis.localStorage = {
   removeItem: (key) => memory.delete(key),
 };
 
-const { signUp, logIn, deleteAccount, PBKDF2_ITERATIONS } = await import('../../src/lib/auth.ts');
+const { signUp, logIn, logOut, upgradePlan, loadUser, deleteAccount, PBKDF2_ITERATIONS } = await import('../../src/lib/auth.ts');
 
 test('signup stores pbkdf2 and login migrates a sha256 hash', async () => {
   memory.clear();
@@ -34,6 +34,13 @@ test('signup stores pbkdf2 and login migrates a sha256 hash', async () => {
 
   await assert.rejects(() => logIn('ada@example.com', 'nope'), /Invalid email or password/);
   await assert.rejects(() => signUp('ada@example.com', 'other', 'pro'), /Paid plans are not granted/);
+  const signedIn = await logIn('ada@example.com', 'correct horse');
+  assert.equal(signedIn.email, 'ada@example.com');
+  const upgraded = upgradePlan('free');
+  assert.equal(upgraded && upgraded.plan, 'free');
+  logOut();
+  assert.equal(loadUser(), null);
+  assert.equal(upgradePlan('pro'), null);
   await deleteAccount('ada@example.com', 'correct horse');
   assert.equal(JSON.parse(memory.get('canvas.users.v1'))['ada@example.com'], undefined);
 });
