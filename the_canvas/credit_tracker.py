@@ -12,7 +12,7 @@ from typing import Optional
 class CreditTracker:
     """Tracks generation costs across all Canvas runs."""
 
-    def __init__(self, log_path: str = "H:/canvas-outputs/credits.json"):
+    def __init__(self, log_path: str = "outputs/credits.json"):
         self.log_path = Path(log_path)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.entries = self._load()

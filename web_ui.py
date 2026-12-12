@@ -144,9 +144,13 @@ async def generate_rest(req: GenerateRequest, authorization: Optional[str] = Hea
 
 
 @app.get("/api/output/{filename}")
-async def get_output(filename: str, authorization: Optional[str] = Header(default=None)):
-    """Serve generated output files."""
-    require_token(authorization)
+async def get_output(
+    filename: str,
+    authorization: Optional[str] = Header(default=None),
+    token: Optional[str] = None,
+):
+    """Serve generated output files. Query token is for the local fallback page's video tag."""
+    require_token(authorization or (f"Bearer {token}" if token else None))
     safe = Path(filename).name
     p = get_pipeline()
     output_dir = Path(p.config.output_dir)

@@ -109,7 +109,7 @@ label {
   color: var(--muted);
   margin-bottom: 6px;
 }
-select, input[type="text"] {
+select, input[type="text"], input[type="password"] {
   width: 100%;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -333,6 +333,11 @@ select:focus, input:focus {
       </div>
     </div>
 
+    <div class="form-group">
+      <label>API token</label>
+      <input id="api-token" type="password" placeholder="CANVAS_API_TOKEN" autocomplete="off" />
+    </div>
+
     <button class="generate-btn" id="generate-btn" onclick="generate()">
       Generate
     </button>
@@ -398,6 +403,13 @@ function generate() {
     return;
   }
 
+  const token = (document.getElementById('api-token').value || '').trim();
+  if (!token) {
+    showError('Set the API token. Generation was not started.');
+    return;
+  }
+  window.__canvasToken = token;
+
   const btn = document.getElementById('generate-btn');
   btn.disabled = true;
   btn.textContent = 'Generating...';
@@ -409,6 +421,7 @@ function generate() {
   ws.onopen = () => {
     ws.send(JSON.stringify({
       type: 'generate',
+      token,
       description: desc,
       quality: currentQuality,
       voice: 'af_heart',
@@ -419,18 +432,20 @@ function generate() {
 
   ws.onmessage = (event) => {
     const msg = JSON.parse(event.data);
+    const failed = msg.type === 'error' || msg.status === 'error';
+    const finished = msg.type === 'done' || msg.status === 'done';
 
-    if (msg.type === 'progress') {
-      updateProgress(msg);
-    } else if (msg.type === 'done') {
+    if (failed) {
+      showError(msg.message || 'Generation failed');
+      btn.disabled = false;
+      btn.textContent = 'Generate';
+    } else if (finished) {
       showOutput(msg);
       btn.disabled = false;
       btn.textContent = 'Generate';
       loadHistory();
-    } else if (msg.type === 'error') {
-      showError(msg.message);
-      btn.disabled = false;
-      btn.textContent = 'Generate';
+    } else if (msg.type === 'progress' || msg.type === 'heartbeat') {
+      updateProgress(msg);
     }
   };
 
@@ -464,7 +479,7 @@ function showOutput(msg) {
     <div style="padding: 20px;">
       <div style="color: var(--success); font-weight: 700; margin-bottom: 12px;">✓ Complete!</div>
       <video class="output-video" controls autoplay>
-        <source src="/api/output/${filename}" type="video/mp4">
+        <source src="/api/output/${encodeURIComponent(filename)}?token=${encodeURIComponent(window.__canvasToken || '')}" type="video/mp4">
         Your browser does not support video playback.
       </video>
       <div style="margin-top: 12px; font-size: 13px; color: var(--muted);">

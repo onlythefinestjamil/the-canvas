@@ -16,6 +16,7 @@ Do not open a second PR. Do not merge. This repo is Electron + Vite, a Next.js e
 - `safe_title` is always set. `config.yaml` and Compose use `./models`, `./outputs`, and `./temp` (override with `CANVAS_MODEL_DIR`, `CANVAS_OUTPUT_DIR`, `CANVAS_TEMP_DIR`). `requirements.txt` includes FastAPI, uvicorn, and websockets.
 - Privacy copy is in the desktop footer and at `/privacy`.
 - ESLint is configured. `npm test` runs 11 Node tests and 12 Python tests. `npm audit fix` removed the `cross-spawn` critical without a major upgrade. Committed `__pycache__` files are removed.
+- `setup.ps1` and `download_models.sh` use `./models` (or `CANVAS_MODEL_DIR`) and the same folder names as `CanvasConfig.model_path`. The credit log defaults to `outputs/credits.json`. `web/index.html` sends the API token and plays `/api/output` with that token.
 
 ## How to verify
 
@@ -47,4 +48,3 @@ No committed secrets were found. Placeholders only: `.env.example`, `frontend/.e
 - Major upgrades `npm audit fix` will not do: Electron 33 → 45, electron-builder 25 → 26 (remaining critical is `tar`), Vite 5 → 8, Next 15 → 16 (PostCSS).
 - Real APIs for Sora, Runway, Pika, Seedance, MiniMax, Midjourney, and Kling.
 - If an older production build had `VITE_*` provider keys set, rotate those keys. Do not set provider secrets in `VITE_*` for a store build.
-- Still open in this tree: `setup.ps1`, `download_models.sh`, and the credit-tracker default still mention `H:`. `web/index.html` does not send the API token. Download folder names still differ from `CanvasConfig.model_path`.
