@@ -80,7 +80,7 @@ python main.py "30-second promo for a junk hauling business"
 python -m unittest tests.test_messages tests.test_paths
 ```
 
-`requirements.txt` now includes FastAPI, uvicorn, and websockets. It still does not include kokoro, openai, or numpy. A dry-run on this machine resolved torch 2.15.0 and the NVIDIA CUDA 13 wheels. That install was not performed. `config.yaml`, `setup.ps1`, and `download_models.sh` use `./models` (or `CANVAS_MODEL_DIR`) and the folder name `org_repo`, which is what `model_folder` loads.
+`requirements.txt` includes FastAPI, uvicorn, websockets, numpy, pillow, kokoro, openai, and imageio. A full install still pulls torch and was not run on this machine. `config.yaml`, `setup.ps1`, and `download_models.sh` use `./models` (or `CANVAS_MODEL_DIR`) and the folder name `org_repo`, which is what `model_folder` loads.
 
 `web/index.html` still opens `/ws` and sends a generate message with no `token`. The server now rejects that, so the fallback page cannot start a job.
 
@@ -163,7 +163,7 @@ Effort is the size of the change. Small: one module, no new service. Medium: a f
 1. **Pick the product.** Electron studio, self-hosted pipeline plus one web UI, or a new iOS app. The attached fix prompt assumes Expo. This tree is not Expo, and `expo-doctor` / `expo prebuild` will fail. Large. Needs Jamil before more feature work.
 2. **Real accounts, or keep the local-demo label.** Passwords are now PBKDF2 on the device (older SHA-256 and toy hashes upgrade on the next login). Credits are still local. Deletion does not reach a server. A store launch needs server accounts. Large.
 3. **Do not charge yet.** Fake success is gone. Pro ($29) and Pro Max ($99) are still on screen, and there is no backend that creates a Stripe session. Leave billing unwired. Large, and out of scope until Jamil sets up a processor outside this repo.
-4. **A generation that can actually render.** The socket contract is fixed, and a missing token now fails closed. The pipeline still needs model weights, the undeclared audio libraries, and a GPU machine. The Electron app can call four image APIs and refuses every video model. `web/index.html` does not send `token`, so that page cannot generate. Large for a real render, small to teach the fallback page the token.
+4. **A generation that can actually render.** The socket contract is fixed. The fallback page uses a short-lived ticket. The pipeline still needs the model weights on disk and a GPU machine. The Electron app can call four image APIs and refuses every video model. Large.
 5. **The API gate is still not a user account.** The master token stays on the server, generation is rate-limited, and credits no longer echo prompts. Anyone who can reach the Next app can still ask it to generate, and the process still listens on `0.0.0.0`. Per-user auth is the remaining piece. Medium.
 6. **Provider keys still leave the desktop app.** The four wired image calls are made in the browser with the user's key. Production builds no longer embed `VITE_*` keys. A server-side proxy is the durable fix. Medium.
 7. **Store-ready legal pages.** `/privacy` and the Electron note describe this local build and say they are not an App Store or Play policy URL. There is no terms page. Small to add pages. The text has to come from Jamil.
@@ -171,8 +171,6 @@ Effort is the size of the change. Small: one module, no new service. Medium: a f
 
 ### P1 — should fix on the chosen product
 
-- Send `token` from `web/index.html`, or stop serving that page as a generator. Small.
-- Declare kokoro, openai, and numpy, or stop importing them. Small.
 - Upgrade `tar`, `cross-spawn`, and PostCSS where the fix is non-breaking. Electron 33 and Vite 5 are high advisories; a major bump needs a smoke test. Medium.
 - Add a non-interactive ESLint config. Extend tests past the message envelope: checkout does not grant a paid plan, and the fallback page sends a token. Medium.
 - Remove `tests/__pycache__` from git and ignore `__pycache__`. Small.

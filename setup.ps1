@@ -36,6 +36,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 pip install diffusers transformers accelerate safetensors
 pip install huggingface_hub[cli]
+pip install -r (Join-Path $Root "requirements.txt")
 pip install soundfile scipy imageio imageio-ffmpeg
 pip install click rich pydantic pyyaml
 pip install torch-directml 2>$null  # For AMD GPU
