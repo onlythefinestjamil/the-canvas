@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, Loader2, Zap, History as HistoryIcon } from 'lucide-react';
 import ModelSelector from './ModelSelector';
 import ModelSettings from './ModelSettings';
+import ConsentGate from './ConsentGate';
 import { generationBlock } from '../lib/availability';
 import type { ModelDef, GenSettings } from '../types';
 
@@ -66,6 +67,9 @@ export default function PromptInput({
       </div>
 
       <ModelSelector value={model} onChange={onModelChange} />
+      <div style={{ marginTop: '0.7rem' }}>
+        <ConsentGate />
+      </div>
 
       <textarea
         value={prompt}
