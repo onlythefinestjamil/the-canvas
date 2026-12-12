@@ -1,0 +1,28 @@
+name: Feature
+description: A change you want in The Canvas.
+title: "Feature: "
+labels: []
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Which client
+      options:
+        - Electron studio
+        - Next.js app
+        - Local engine
+        - More than one
+    validations:
+      required: true
