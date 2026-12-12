@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
   if (!secret) {
     return NextResponse.json({ error: "The studio server is not configured." }, { status: 503 });
   }
-  if (!studioOriginAllowed(request.headers.get("origin"), request.nextUrl.host)) {
+  if (!studioOriginAllowed(request.headers.get("origin"), request.headers.get("host") || "")) {
     return NextResponse.json({ error: "Sign in from the studio page." }, { status: 403 });
   }
   if (!generationLimiter.allow(`session:${clientAddress(request.headers)}`)) {

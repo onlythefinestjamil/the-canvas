@@ -33,6 +33,8 @@ test("proxy allowlist rejects traversal and unknown routes", () => {
 
 test("session mint accepts only the studio origin", () => {
   assert.equal(studioOriginAllowed("http://127.0.0.1:3000", "127.0.0.1:3000"), true);
+  assert.equal(studioOriginAllowed("http://localhost:3000", "localhost:3000"), true);
+  assert.equal(studioOriginAllowed("http://127.0.0.1:3000", "localhost:3000"), false);
   assert.equal(studioOriginAllowed("http://evil.example", "127.0.0.1:3000"), false);
   assert.equal(studioOriginAllowed(null, "127.0.0.1:3000"), false);
   assert.equal(studioOriginAllowed("not a url", "127.0.0.1:3000"), false);

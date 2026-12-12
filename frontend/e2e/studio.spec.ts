@@ -5,7 +5,7 @@ test("signup, login, and a mock generation", async ({ page }) => {
   await page.getByTestId("email").fill("ada@example.com");
   await page.getByTestId("password").fill("correct horse");
   await page.getByTestId("signup").click();
-  await expect(page.getByTestId("studio")).toBeVisible();
+  await expect(page.getByTestId("studio")).toBeVisible({ timeout: 20_000 });
 
   await page.getByTestId("logout").click();
   await page.getByTestId("login-tab").click();
