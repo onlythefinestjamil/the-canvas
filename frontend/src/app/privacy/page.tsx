@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Privacy draft — The Canvas",
+  title: "Privacy draft",
   description: "Draft privacy note for legal review. Not a public policy URL.",
   robots: { index: false, follow: false },
 };
 
 export default function PrivacyPage() {
   return (
-    <main className="max-w-2xl mx-auto px-6 py-12 space-y-4 text-sm leading-relaxed">
+    <main id="studio-main" className="max-w-2xl mx-auto px-6 py-12 space-y-4 text-sm leading-relaxed">
       <p className="text-danger font-semibold">DRAFT for Jamil&apos;s legal review. This is not a published privacy policy and it is not a URL for App Store Connect or the Play Console.</p>
       <h1 className="text-2xl font-bold">Privacy</h1>
       <p>The Canvas is a local creative studio from Momentum Labs. This draft describes the build in this repository.</p>

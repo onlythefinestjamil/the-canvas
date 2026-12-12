@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Terms draft — The Canvas",
+  title: "Terms draft",
   description: "Draft terms for legal review. Not a public terms URL.",
   robots: { index: false, follow: false },
 };
 
 export default function TermsPage() {
   return (
-    <main className="max-w-2xl mx-auto px-6 py-12 space-y-4 text-sm leading-relaxed">
+    <main id="studio-main" className="max-w-2xl mx-auto px-6 py-12 space-y-4 text-sm leading-relaxed">
       <p className="text-danger font-semibold">DRAFT for Jamil&apos;s legal review. This is not a published terms of service and it is not wired to a public URL.</p>
       <h1 className="text-2xl font-bold">Terms of use</h1>
       <p>These draft terms are for The Canvas, a local creative studio from Momentum Labs. They are a starting point for counsel, not a contract.</p>

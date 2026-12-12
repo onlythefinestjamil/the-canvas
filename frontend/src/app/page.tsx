@@ -84,7 +84,7 @@ export default function HomePage() {
     <LocalGate>
     <div className="min-h-screen bg-bg">
       <Header />
-      <main className="max-w-7xl mx-auto px-6 py-8">
+      <main id="studio-main" className="max-w-7xl mx-auto px-6 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Left: Generation Controls */}
           <div className="space-y-6">

@@ -2,6 +2,7 @@
 
 import { useCanvasStore } from "@/store/canvas";
 import { UNAVAILABLE_MODELS } from "@/lib/unavailable-models";
+import { ConsentGate } from "@/components/ConsentGate";
 import { cn } from "@/lib/utils";
 
 const PRESETS = [
@@ -53,6 +54,7 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
         {PRESETS.map((p) => (
           <button
             key={p.label}
+            type="button"
             onClick={() => setDescription(p.text)}
             className="px-3 py-1.5 rounded-full text-xs border border-border bg-bg hover:border-accent hover:text-white text-muted transition-all"
           >
@@ -83,6 +85,8 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
           {QUALITIES.map((q) => (
             <button
               key={q.value}
+              type="button"
+              aria-pressed={quality === q.value}
               onClick={() => setQuality(q.value)}
               className={cn(
                 "p-3 rounded-xl border text-left transition-all",
@@ -103,6 +107,8 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
         <label className="block text-sm text-muted mb-2">Voiceover</label>
         <div className="flex gap-2">
           <button
+            type="button"
+            aria-pressed={voiceover}
             onClick={() => setVoiceover(true)}
             className={cn(
               "flex-1 py-2.5 rounded-xl border text-sm transition-all",
@@ -114,6 +120,8 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
             On
           </button>
           <button
+            type="button"
+            aria-pressed={!voiceover}
             onClick={() => setVoiceover(false)}
             className={cn(
               "flex-1 py-2.5 rounded-xl border text-sm transition-all",
@@ -130,8 +138,9 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
       {/* Voice selector (only if voiceover on) */}
       {voiceover && (
         <div className="mb-5">
-          <label className="block text-sm text-muted mb-2">Voice</label>
+          <label className="block text-sm text-muted mb-2" htmlFor="studio-voice">Voice</label>
           <select
+            id="studio-voice"
             value={voice}
             onChange={(e) => setVoice(e.target.value)}
             className="w-full bg-bg border border-border rounded-xl p-2.5 text-sm text-white focus:outline-none focus:border-accent"
@@ -152,6 +161,8 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
           {CAPTION_STYLES.map((c) => (
             <button
               key={c.value}
+              type="button"
+              aria-pressed={captions === c.value}
               onClick={() => setCaptions(c.value)}
               className={cn(
                 "py-2 rounded-xl border text-sm transition-all",
@@ -165,6 +176,8 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
           ))}
         </div>
       </div>
+
+      <ConsentGate />
 
       <div className="mb-6">
         <p className="block text-sm text-muted mb-2" id="unavailable-label">
@@ -195,6 +208,7 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
         data-testid="generate"
         onClick={onGenerate}
         disabled={isGenerating || !description.trim()}
+        aria-busy={isGenerating}
         className={cn(
           "w-full py-4 rounded-xl font-bold text-base transition-all",
           isGenerating || !description.trim()

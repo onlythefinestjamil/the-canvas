@@ -29,8 +29,10 @@ export function Header() {
             C
           </div>
           <div>
-            <div className="font-bold text-lg gradient-text">The Canvas</div>
-            <div className="text-xs text-muted">AI Creative Studio</div>
+            <h1 className="font-bold text-lg gradient-text">
+              <Link href="/">The Canvas</Link>
+            </h1>
+            <p className="text-xs text-muted">AI Creative Studio</p>
           </div>
           <Link href="/privacy" className="text-xs text-muted underline">
             Privacy draft
@@ -49,7 +51,7 @@ export function Header() {
                 online ? "bg-success shadow-[0_0_8px_#28e5a0]" : "bg-danger"
               }`}
             />
-            <span className="text-muted">
+            <span className="text-muted" role="status">
               {online ? "Engine online" : "Engine offline"}
             </span>
           </div>

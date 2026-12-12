@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
       let ws: WebSocket;
       try {
         ws = new WebSocket(engineWsUrl());
-      } catch (err) {
+      } catch {
         send({ type: "error", status: "error", message: "Could not open the engine socket." });
         close();
         return;

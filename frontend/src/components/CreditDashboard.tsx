@@ -124,13 +124,14 @@ export function CreditDashboard() {
       ) : history.length > 0 ? (
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-sm">
+            <caption className="sr-only">Recent generations</caption>
             <thead>
               <tr className="text-xs text-muted border-b border-border">
-                <th className="text-left py-2 px-3">Type</th>
-                <th className="text-left py-2 px-3">Model</th>
-                <th className="text-left py-2 px-3">Backend</th>
-                <th className="text-right py-2 px-3">Cost</th>
-                <th className="text-right py-2 px-3">Time</th>
+                <th scope="col" className="text-left py-2 px-3">Type</th>
+                <th scope="col" className="text-left py-2 px-3">Model</th>
+                <th scope="col" className="text-left py-2 px-3">Backend</th>
+                <th scope="col" className="text-right py-2 px-3">Cost</th>
+                <th scope="col" className="text-right py-2 px-3">Time</th>
               </tr>
             </thead>
             <tbody>

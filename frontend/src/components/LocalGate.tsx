@@ -37,7 +37,7 @@ export function LocalGate({ children }: { children: React.ReactNode }) {
 
   if (!sessionEmail) {
     return (
-      <main className="max-w-md mx-auto px-6 py-16">
+      <main id="studio-main" className="max-w-md mx-auto px-6 py-16">
         <h1 className="text-2xl font-bold mb-2">The Canvas</h1>
         <p className="text-sm text-muted mb-6">
           Local demo account on this browser. It is not a cloud login, and it does not charge a card.
