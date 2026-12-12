@@ -37,7 +37,7 @@ export function PreviewPanel() {
   if (progress.status === "done" && outputUrl) {
     const filename = outputUrl.split(/[/\\]/).pop() || "output.mp4";
     return (
-      <div className="glass rounded-2xl p-6">
+      <div className="glass rounded-2xl p-6" data-testid="result">
         <div className="flex items-center gap-2 mb-4">
           <CheckCircle2 className="w-5 h-5 text-success" />
           <h3 className="text-lg font-semibold text-success">Complete!</h3>

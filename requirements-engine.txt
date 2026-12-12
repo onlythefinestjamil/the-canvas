@@ -1,0 +1,7 @@
+# API process only. No torch. Used by local Docker and the CI smoke test.
+fastapi>=0.115.6,<1
+uvicorn>=0.32.1,<1
+websockets>=13.0,<16
+pydantic>=2.0.0
+pyyaml>=6.0
+rich>=13.0.0

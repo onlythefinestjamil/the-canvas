@@ -62,10 +62,12 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
 
       {/* Description */}
       <div className="mb-5">
-        <label className="block text-sm text-muted mb-2">
+        <label className="block text-sm text-muted mb-2" htmlFor="studio-prompt">
           Describe what you want to create
         </label>
         <textarea
+          id="studio-prompt"
+          data-testid="prompt"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="e.g. 30-second ad for a streetwear clothing brand. Show a model wearing the latest drop. Cinematic lighting, urban backdrop."
@@ -165,6 +167,8 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
 
       {/* Generate button */}
       <button
+        type="button"
+        data-testid="generate"
         onClick={onGenerate}
         disabled={isGenerating || !description.trim()}
         className={cn(

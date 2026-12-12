@@ -10,6 +10,7 @@ Public repo. No live secrets belong in git.
 - `CANVAS_MOCK=1` makes `CanvasPipeline.create` write a tiny black MP4 and skip model loading. The prompt is not stored in the file. `tests/test_mock_render.py` covers it. The Python CI job installs PyYAML and Rich so that test can import the pipeline.
 - The engine rejects oversized or invalid generation requests, exposes `GET /api/health` with no secrets, and logs JSON lines that drop prompts and tokens. Errors returned to the client are one short line. The Next proxy now calls `/api/...` on the engine and streams video bytes through.
 - Next proxy routes require a short-lived httpOnly session cookie minted after local sign-in. The cookie is an HMAC ticket, not `CANVAS_API_TOKEN`, and the response body does not include either value. The proxy allowlist rejects unknown paths and traversal. Docker publishes `127.0.0.1:8787` and `127.0.0.1:3000` only. A bare `python web_ui.py` binds `127.0.0.1` unless `CANVAS_BIND_HOST` is set for a container. Electron provider keys use `safeStorage` and plaintext copies in localStorage are migrated out. New passwords are PBKDF2 only; SHA-256 remains solely to verify an old local account once. A full-history secret scan found no committed live keys.
+- Playwright smoke test signs up, logs in, and completes a mock generation. CI job `Next smoke test` runs it. The engine process for that job installs `requirements-engine.txt` (no torch).
 
 ## What this branch is
 
