@@ -7,10 +7,15 @@ services:
       - "8787:8787"
     volumes:
       - ./config.yaml:/app/config.yaml
-      - H:/models:/models
-      - H:/canvas-outputs:/outputs
+      - ${CANVAS_MODEL_DIR:-./models}:/models
+      - ${CANVAS_OUTPUT_DIR:-./outputs}:/outputs
+      - ${CANVAS_TEMP_DIR:-./temp}:/temp
     environment:
-      - CUDA_VISIBLE_DEVICES=0
+      - CANVAS_MODEL_DIR=/models
+      - CANVAS_OUTPUT_DIR=/outputs
+      - CANVAS_TEMP_DIR=/temp
+      - CANVAS_API_TOKEN=${CANVAS_API_TOKEN:-}
+      - CANVAS_CORS_ORIGINS=${CANVAS_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
     restart: unless-stopped
 
   frontend:

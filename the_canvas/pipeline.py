@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
 
 from .config import CanvasConfig
+from .paths import project_slug
 from .credit_tracker import CreditTracker
 from .prompt_parser import parse_prompt, plan_to_text, ProductionPlan
 from .image_engine import ImageEngine
@@ -68,9 +69,9 @@ class CanvasPipeline:
         plan = parse_prompt(description, self.config)
         console.print(plan_to_text(plan))
 
-        # Determine output path
+        # Always set, including when the caller passed --output.
+        safe_title = project_slug(plan.title)
         if not output_path:
-            safe_title = plan.title.replace(" ", "_").replace("/", "-")[:40]
             output_path = os.path.join(
                 self.config.output_dir, f"{safe_title}.mp4"
             )

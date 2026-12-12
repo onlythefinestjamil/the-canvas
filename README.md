@@ -52,13 +52,14 @@ pip install torch-directml  # For AMD GPU support
 # 3. Install Kokoro TTS
 pip install kokoro
 
-# 4. Download models to H: drive
+# 4. Download models into the model directory (default: ./models)
 pip install huggingface_hub[cli]
-huggingface-cli download Wan-AI/Wan2.2-T2V-A14B --local-dir H:\models\Wan2.2-T2V-A14B
-huggingface-cli download Wan-AI/Wan2.2-TI2V-5B --local-dir H:\models\Wan2.2-TI2V-5B
+huggingface-cli download Wan-AI/Wan2.2-T2V-A14B --local-dir models/Wan2.2-T2V-A14B
+huggingface-cli download Wan-AI/Wan2.2-TI2V-5B --local-dir models/Wan2.2-TI2V-5B
 # FLUX.2 Klein, LTX-2.3, Kokoro — same pattern
+# Another disk: set CANVAS_MODEL_DIR to that path (no drive letter is assumed)
 
-# 5. Edit config.yaml — set model_dir to H:\models
+# 5. Edit config.yaml only if you want a path other than ./models, ./outputs, ./temp
 
 # 6. Run
 python main.py "Create a 30-second promo for Herm's Heavy Hauling junk removal service"

@@ -13,6 +13,7 @@ import { loadUser, saveUser, logOut, upgradePlan, deleteAccount } from './lib/au
 import { creditsRemaining, canGenerate, resetUsage, usedThisMonth } from './lib/credits';
 import { startCheckout, planInfo } from './lib/billing';
 import BrandMark from './components/BrandMark';
+import PrivacyNote from './components/PrivacyNote';
 import type { ModelDef, GenItem, Settings, GenSettings, AuthUser, Plan, HistoryEntry } from './types';
 
 export default function App() {
@@ -25,6 +26,7 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [planMessage, setPlanMessage] = useState('');
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   useEffect(() => {
     setItems(loadGallery());
@@ -247,10 +249,16 @@ export default function App() {
           <span className="status-dot done" />
           <span>{isGenerating ? 'Rendering…' : 'Ready'}</span>
         </span>
-        <span>{MODELS.length} models · {window.canvasAPI?.platform || 'web'} · The Canvas</span>
+        <span style={{ display: 'flex', gap: '0.7rem', alignItems: 'center' }}>
+          <button type="button" onClick={() => setPrivacyOpen(true)} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}>
+            Privacy
+          </button>
+          <span>{MODELS.length} models · {window.canvasAPI?.platform || 'web'} · The Canvas</span>
+        </span>
       </footer>
 
       <Auth open={authOpen} onClose={() => setAuthOpen(false)} onAuth={handleAuth} />
+      {privacyOpen && <PrivacyNote onClose={() => setPrivacyOpen(false)} />}
       <PromptHistory open={historyOpen} onClose={() => setHistoryOpen(false)} onSelect={handleHistorySelect} />
     </div>
   );

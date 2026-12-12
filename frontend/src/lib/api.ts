@@ -16,7 +16,7 @@ export interface CreditSummary {
 }
 
 export async function fetchCredits(): Promise<CreditSummary> {
-  const res = await fetch(`${API_BASE}/api/credits`);
+  const res = await fetch("/api/credits");
   if (!res.ok) throw new Error("Failed to fetch credits");
   const data = await res.json();
   return {
@@ -27,19 +27,46 @@ export async function fetchCredits(): Promise<CreditSummary> {
   };
 }
 
+export function engineHttpBase(): string {
+  return API_BASE;
+}
+
+export function websocketUrl(): string {
+  const explicit = process.env.NEXT_PUBLIC_WS_URL;
+  if (explicit) {
+    if (explicit.startsWith("ws://") || explicit.startsWith("wss://")) {
+      return `${explicit.replace(/\/$/, "")}/ws`;
+    }
+    const protocol = typeof window !== "undefined" && window.location.protocol === "https:" ? "wss" : "ws";
+    return `${protocol}://${explicit.replace(/^\/\//, "").replace(/\/$/, "")}/ws`;
+  }
+  const protocol = API_BASE.startsWith("https") ? "wss" : "ws";
+  const host = API_BASE.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  return `${protocol}://${host}/ws`;
+}
+
 export function createWebSocket(): WebSocket {
-  const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-  const host = process.env.NEXT_PUBLIC_WS_URL || `${API_BASE.replace(/^https?/, "")}`;
-  return new WebSocket(`${protocol}://${host}/ws`);
+  return new WebSocket(websocketUrl());
+}
+
+export async function getApiToken(): Promise<string> {
+  const res = await fetch("/api/session-token");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.token) {
+    throw new Error(data.error || "CANVAS_API_TOKEN is not set. Generation was not started.");
+  }
+  return data.token as string;
 }
 
 export function sendGenerationRequest(
   ws: WebSocket,
-  req: GenerationRequest
+  req: GenerationRequest,
+  token: string
 ): void {
   ws.send(
     JSON.stringify({
       type: "generate",
+      token,
       ...req,
     })
   );

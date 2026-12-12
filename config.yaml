@@ -1,14 +1,15 @@
 # The Canvas Configuration
-# Edit paths to match your machine (H: drive on Windows, external on Mac)
+# Paths are relative to the working directory. Override without editing this
+# file by setting CANVAS_MODEL_DIR, CANVAS_OUTPUT_DIR, and CANVAS_TEMP_DIR.
 
 # ─── Model Storage ───
-# Where downloaded model weights live (H: drive on Windows — 1.8TB free)
-model_dir: "H:/models"
+# Where downloaded model weights live
+model_dir: "models"
 
 # Where generated outputs go
-output_dir: "H:/canvas-outputs"
+output_dir: "outputs"
 # Temp working directory
-temp_dir: "H:/canvas-temp"
+temp_dir: "temp"
 
 # ─── Hardware ───
 hardware:
@@ -88,7 +89,7 @@ api:
 
 # ─── Credit Tracking ───
 credits:
-  log_file: "H:/canvas-outputs/credits.json"
+  log_file: "outputs/credits.json"
   costs:
     local_image: 0.0
     local_video: 0.0

@@ -18,23 +18,43 @@ import traceback
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from rich.console import Console
 
+from the_canvas.auth_token import expected_token, token_ok
+from the_canvas.messages import progress_envelope
+
 console = Console()
 app = FastAPI(title="The Canvas", version="0.1.0")
 
-# CORS — allow the React frontend to connect
+
+def cors_origins() -> list[str]:
+    raw = os.environ.get(
+        "CANVAS_CORS_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173",
+    )
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
+# Explicit origins only. Wildcard + credentials is rejected by browsers and is unsafe.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def require_token(authorization: Optional[str]) -> None:
+    if token_ok(authorization):
+        return
+    if not expected_token():
+        raise HTTPException(status_code=401, detail="CANVAS_API_TOKEN is not set. Generation is refused.")
+    raise HTTPException(status_code=401, detail="Missing or invalid bearer token.")
 
 # ─── Globals ───
 pipeline = None
@@ -106,8 +126,9 @@ async def credits():
 
 
 @app.post("/api/generate")
-async def generate_rest(req: GenerateRequest):
+async def generate_rest(req: GenerateRequest, authorization: Optional[str] = Header(default=None)):
     """REST API generation (no WebSocket — for programmatic use)."""
+    require_token(authorization)
     try:
         p = get_pipeline()
         output = p.create(
@@ -123,8 +144,9 @@ async def generate_rest(req: GenerateRequest):
 
 
 @app.get("/api/output/{filename}")
-async def get_output(filename: str):
+async def get_output(filename: str, authorization: Optional[str] = Header(default=None)):
     """Serve generated output files."""
+    require_token(authorization)
     safe = Path(filename).name
     p = get_pipeline()
     output_dir = Path(p.config.output_dir)
@@ -145,6 +167,12 @@ async def websocket_endpoint(ws: WebSocket):
             msg = json.loads(data)
 
             if msg.get("type") == "generate":
+                if not token_ok(msg.get("token")):
+                    await ws.send_json(progress_envelope(
+                        "error",
+                        "Unauthorized. Set CANVAS_API_TOKEN and send it as token.",
+                    ))
+                    continue
                 await _run_generation(
                     ws,
                     msg.get("description", ""),
@@ -168,9 +196,7 @@ async def _run_generation(ws, description, quality, voice, include_voiceover, ca
     loop = asyncio.get_event_loop()
 
     def send(status, message="", data=None):
-        update = {"type": "progress", "status": status, "message": message}
-        if data:
-            update.update(data)
+        update = progress_envelope(status, message, data)
         asyncio.run_coroutine_threadsafe(ws.send_json(update), loop)
 
     def run_sync():

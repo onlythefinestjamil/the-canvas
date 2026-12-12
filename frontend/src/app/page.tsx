@@ -6,8 +6,10 @@ import {
   createWebSocket,
   sendGenerationRequest,
   fetchCredits,
+  getApiToken,
   type GenerationRequest,
 } from "@/lib/api";
+import { applyGenerationMessage } from "@/lib/generation";
 import { GeneratePanel } from "@/components/GeneratePanel";
 import { PreviewPanel } from "@/components/PreviewPanel";
 import { CreditDashboard } from "@/components/CreditDashboard";
@@ -54,33 +56,28 @@ export default function HomePage() {
         voiceover,
         captions: captions === "none" ? null : captions,
       };
-      sendGenerationRequest(ws, req);
+      void getApiToken()
+        .then((token) => sendGenerationRequest(ws, req, token))
+        .catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : String(err);
+          setProgress({ status: "error", message, error: message });
+          setGenerating(false);
+          ws.close();
+        });
     };
 
     ws.onmessage = (event) => {
-      const msg = JSON.parse(event.data);
-
-      if (msg.type === "progress") {
-        setProgress({
-          status: msg.status as any,
-          message: msg.message || "",
-          shot: msg.shots,
-          totalShots: msg.shots,
-          duration: msg.duration,
-          aspect: msg.aspect,
-          contentType: msg.content_type,
-        });
-      } else if (msg.type === "heartbeat") {
-        setProgress((p) => ({ ...p, status: "generating" }));
-      } else if (msg.type === "done") {
+      const applied = applyGenerationMessage(JSON.parse(event.data));
+      if (applied.kind === "progress") {
+        setProgress(applied.progress);
+      } else if (applied.kind === "done") {
         setProgress({ status: "done", message: "Complete!" });
-        setOutput(msg.output_path || null);
+        setOutput(applied.outputPath);
         setGenerating(false);
-        // Refresh credits
         fetchCredits().then(setCredits).catch(() => {});
         ws.close();
-      } else if (msg.type === "error") {
-        setProgress({ status: "error", message: msg.message, error: msg.message });
+      } else if (applied.kind === "error") {
+        setProgress({ status: "error", message: applied.message, error: applied.message });
         setGenerating(false);
         ws.close();
       }

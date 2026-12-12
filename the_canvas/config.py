@@ -7,6 +7,8 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Optional
 
+from .paths import resolve_dir
+
 
 @dataclass
 class ModelConfig:
@@ -43,9 +45,9 @@ class CanvasConfig:
             data = yaml.safe_load(f)
 
         return cls(
-            model_dir=data.get("model_dir", "H:/models"),
-            output_dir=data.get("output_dir", "H:/canvas-outputs"),
-            temp_dir=data.get("temp_dir", "H:/canvas-temp"),
+            model_dir=resolve_dir(data.get("model_dir"), "CANVAS_MODEL_DIR", "models"),
+            output_dir=resolve_dir(data.get("output_dir"), "CANVAS_OUTPUT_DIR", "outputs"),
+            temp_dir=resolve_dir(data.get("temp_dir"), "CANVAS_TEMP_DIR", "temp"),
             models=data.get("models", {}),
             api=data.get("api", {"enabled": False}),
             credits=data.get("credits", {}),
