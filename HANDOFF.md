@@ -40,7 +40,7 @@ Three clients still share the repo. None of them is an iOS or Android app, and t
 
 1. **Electron studio** (repo root). React 19, Vite 5, Electron 33. Four image providers are called from the browser with a key the user saved. Video models and Midjourney are labeled unwired and do not send a request. Accounts are local. Checkout fails closed.
 2. **Local engine** (`web_ui.py`, `the_canvas/`, `main.py`). FastAPI on port 8787. Generation requires `CANVAS_API_TOKEN` or a 120-second HMAC ticket. Paths default to `./models`, `./outputs`, and `./temp`.
-3. **Next.js 15 app** (`frontend/`). Proxies the engine. The browser never receives `CANVAS_API_TOKEN`.
+3. **Next.js 15 app** (`frontend/`). Proxies the engine. The browser never receives `CANVAS_API_TOKEN`. Next 16 was tried and reverted; see Group C.
 
 ## Auth design
 
@@ -100,7 +100,7 @@ bash download_models.sh                  # ./models, or pass a directory
 - Local passwords are PBKDF2-HMAC-SHA256, 600,000 iterations, with a per-user salt. Older SHA-256 and toy hashes still log in once, then get rewritten.
 - Download scripts and the loader share `org_repo` folder names. Drive-letter defaults are gone from `setup.ps1` and `download_models.sh`.
 - `requirements.txt` lists numpy, pillow, kokoro, openai, imageio, and imageio-ffmpeg, plus FastAPI, uvicorn, and websockets.
-- npm overrides: `cross-spawn` 7.1.2 and `tar` 8.1.8. Frontend PostCSS is 8.5.35. Critical audit findings on the root app are gone. Frontend `npm audit` is clean. `electron-builder --dir` still packaged with Electron 33 and electron-builder 25.
+- npm overrides: `cross-spawn` 7.1.2 and `tar` 8.1.8. Frontend PostCSS is 8.5.35. Critical audit findings on the root app are gone. Frontend `npm audit` is clean. Electron is 45.7.0, electron-builder is 26.18.0, and Vite is 8.4.2. Root audit highs are gone; 11 moderates remain inside the builder toolchain.
 - `tests/__pycache__` is untracked. `.gitignore` covers `__pycache__`, `.next`, and `*.tsbuildinfo`.
 - Gallery copies a provider response into IndexedDB when fetch succeeds. `localStorage` stores a flag, not a `blob:` URL.
 - GitHub Actions (`.github/workflows/ci.yml`) runs desktop lint, Node tests, and Vite build; Next typecheck, lint, and build; and Python unit tests. No deploy and no secrets.
@@ -121,18 +121,18 @@ These still need a product decision or a later pass. Billing was not touched: ch
 - **Inside the Compose network** the engine binds `0.0.0.0` so the frontend container can reach it. The published ports are `127.0.0.1` only. CORS is an allow-list, not `*`.
 - **Side branches** `origin/feat/video-editor` and `origin/feat/photoshop-editor` were not merged and were not edited.
 
-### Major upgrades intentionally not taken
+### Group C dependency bumps
 
-These `npm audit` fixes are major and were left in place. Re-test installers before bumping them.
+Tried one at a time. Kept a bump only when typecheck, tests, and the production build passed.
 
-| Package | On this branch | Audit wants | Risk |
+| Package | Was | Now | Result |
 |---|---|---|---|
-| electron | 33 | 45 | Breaks the desktop shell, IPC, and packaging. High advisories remain. |
-| electron-builder | 25 | 26 | Major release. `electron-builder --dir` passes on 25 with tar 8.1.8 overridden underneath it. |
-| vite | 5.4 | 8 | The production build uses the deprecated CJS Node API. A Vite 8 bump is a config and plugin break. |
-| next | 15.5 | 16 | `next lint` is already deprecated in 15 and removed in 16. ESLint config would need a migration. |
+| electron-builder | 25 | 26.18.0 | Kept (`fc98c4b`). Typecheck, tests, and Vite build passed. |
+| electron | 33 | 45.7.0 | Kept (`3dcacf6`). `electron --version` prints 45.7.0. Same checks passed. |
+| vite | 5.4 | 8.4.2 | Kept (`d1f406d`), with `@vitejs/plugin-react` 5.2.0 so the plugin accepts Vite 8. The build warns that `vite.config.ts` is loaded as CommonJS. It still builds. Do not set `"type": "module"` on the root package: Electron's main process is CommonJS. |
+| next | 15.5.29 | 16.5.1 tried, not kept | Reverted before commit. `npx next lint` is gone, so CI's lint step exits with "Invalid project directory .../lint". The production CSS still contained raw `@tailwind` rules, so utility classes were not generated even though `next build` exited 0. |
 
-Root `npm audit` on this branch before the Group C bumps: 25 issues (15 moderate, 10 high, 0 critical). Frontend audit is clean. The highs are Electron, Vite, and electron-builder.
+Root `npm audit` before these bumps: 0 critical, 10 high, 15 moderate (25 total). After the three kept bumps: 0 critical, 0 high, 11 moderate. The remaining moderates are `@electron/asar`, `@electron/universal`, `app-builder-lib`, `dmg-builder`, `electron-builder`, `electron-builder-squirrel-windows`, `electron-winstaller`, `glob`, `minimatch`, `rimraf`, and `temp`. Frontend audit stayed 0.
 
 ## Questions for Jamil
 
