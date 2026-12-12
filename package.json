@@ -5,6 +5,10 @@
   "description": "Universal AI Creative Studio — powered by Momentum Labs",
   "author": "Momentum Labs",
   "license": "MIT",
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "tar": "8.1.8"
+  },
   "main": "electron/main.js",
   "scripts": {
     "dev": "concurrently \"npm:dev:renderer\" \"npm:dev:electron\"",

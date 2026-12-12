@@ -171,7 +171,7 @@ Effort is the size of the change. Small: one module, no new service. Medium: a f
 
 ### P1 — should fix on the chosen product
 
-- Upgrade `tar`, `cross-spawn`, and PostCSS where the fix is non-breaking. Electron 33 and Vite 5 are high advisories; a major bump needs a smoke test. Medium.
+- Remaining npm advisories need major upgrades that this pass did not take: Electron 33 to 45, electron-builder 25 to 26, Vite 5 to 8, Next 15 to 16. `electron-builder --dir` still passes on 25 with the tar 8 override. Re-test installers before those bumps. Medium, and a product risk.
 - Add a non-interactive ESLint config. Extend tests past the message envelope: checkout does not grant a paid plan, and the fallback page sends a token. Medium.
 - Remove `tests/__pycache__` from git and ignore `__pycache__`. Small.
 - Persist gallery bytes instead of expiring provider URLs. Image-editor filters are still not saved and are not baked into the download. Medium.
