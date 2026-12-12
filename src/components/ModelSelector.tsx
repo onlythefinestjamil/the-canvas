@@ -64,6 +64,9 @@ export default function ModelSelector({ value, onChange }: Props) {
               {list.map((m) => (
                 <button
                   key={m.id}
+                  type="button"
+                  aria-disabled={!m.available}
+                  title={m.available ? m.name : `${m.name} is not wired. No request will be sent.`}
                   onClick={() => {
                     onChange(m);
                     setTab(m.category);
@@ -80,6 +83,7 @@ export default function ModelSelector({ value, onChange }: Props) {
                     borderRadius: 6,
                     cursor: 'pointer',
                     textAlign: 'left',
+                    opacity: m.available ? 1 : 0.72,
                   }}
                 >
                   <span style={{ width: 7, height: 7, borderRadius: '50%', background: m.accent, flexShrink: 0 }} />

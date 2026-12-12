@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, Loader2, Zap, History as HistoryIcon } from 'lucide-react';
 import ModelSelector from './ModelSelector';
 import ModelSettings from './ModelSettings';
+import { generationBlock } from '../lib/availability';
 import type { ModelDef, GenSettings } from '../types';
 
 interface Props {
@@ -29,15 +30,26 @@ export default function PromptInput({
   const [prompt, setPrompt] = useState('');
   const [showSettings, setShowSettings] = useState(false);
 
+  const blocked = generationBlock({
+    available: model.available,
+    name: model.name,
+    prompt,
+    creditsLeft,
+    busy: isGenerating,
+  });
+
   const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && prompt.trim() && !isGenerating) {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !blocked) {
       onGenerate(prompt.trim(), genSettings);
     }
   };
 
-  const noCredits = creditsLeft <= 0;
-  const unwired = !model.available;
   const batch = genSettings.batchCount || 1;
+  const hint = !model.available || creditsLeft <= 0 || isGenerating
+    ? blocked
+    : prompt.trim()
+      ? `${prompt.trim().length} chars · ⌘⏎ to generate`
+      : '⌘/Ctrl + Enter to generate';
 
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="card" style={{ padding: '1.1rem' }}>
@@ -92,19 +104,14 @@ export default function PromptInput({
       </AnimatePresence>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.8rem' }}>
-        <span style={{ fontSize: '0.66rem', color: 'var(--text-dim)' }}>
-          {unwired
-            ? `${model.name} is not wired. No request will be sent.`
-            : noCredits
-              ? 'No credits left this month'
-              : prompt.trim()
-                ? `${prompt.trim().length} chars · ⌘⏎ to generate`
-                : '⌘/Ctrl + Enter to generate'}
+        <span id="generate-availability" role="status" style={{ fontSize: '0.66rem', color: 'var(--text-dim)' }}>
+          {hint}
         </span>
         <button
           className="btn"
-          onClick={() => prompt.trim() && !unwired && onGenerate(prompt.trim(), genSettings)}
-          disabled={!prompt.trim() || isGenerating || noCredits || unwired}
+          onClick={() => !blocked && onGenerate(prompt.trim(), genSettings)}
+          disabled={Boolean(blocked)}
+          aria-describedby="generate-availability"
         >
           {isGenerating ? (
             <>

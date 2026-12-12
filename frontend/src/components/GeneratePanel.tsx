@@ -1,6 +1,7 @@
 "use client";
 
 import { useCanvasStore } from "@/store/canvas";
+import { UNAVAILABLE_MODELS } from "@/lib/unavailable-models";
 import { cn } from "@/lib/utils";
 
 const PRESETS = [
@@ -163,6 +164,29 @@ export function GeneratePanel({ onGenerate }: { onGenerate: () => void }) {
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="mb-6">
+        <p className="block text-sm text-muted mb-2" id="unavailable-label">
+          Unavailable in this build
+        </p>
+        <ul className="space-y-2" aria-labelledby="unavailable-label">
+          {UNAVAILABLE_MODELS.map((model) => (
+            <li key={model.id} className="rounded-xl border border-border bg-bg p-3 opacity-70">
+              <button
+                type="button"
+                disabled
+                aria-describedby={`${model.id}-reason`}
+                className="text-sm font-medium text-white disabled:cursor-not-allowed"
+              >
+                {model.name}
+              </button>
+              <p id={`${model.id}-reason`} className="text-xs text-muted mt-1">
+                {model.reason}
+              </p>
+            </li>
+          ))}
+        </ul>
       </div>
 
       {/* Generate button */}
