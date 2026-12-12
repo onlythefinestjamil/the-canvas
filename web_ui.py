@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from rich.console import Console
 from the_canvas.auth_token import TICKET_TTL_S, expected_token, mint_ticket, token_ok
+from the_canvas.content_policy import prompt_refusal
 from the_canvas.credit_tracker import public_credit_entry
 from the_canvas.http_guard import (
     MAX_BODY_BYTES,
@@ -31,8 +32,10 @@ from the_canvas.http_guard import (
     log_event,
     public_error,
 )
+from the_canvas.job_limits import JobSlots, max_concurrent, max_duration_s, max_edge, parse_resolution, size_error
 from the_canvas.messages import progress_envelope
 from the_canvas.mock_render import mock_enabled
+from the_canvas.pipeline import ContentRefused
 from the_canvas.rate_limit import SlidingWindow, rate_subject
 
 console = Console()
@@ -68,6 +71,7 @@ def _limit_per_minute() -> int:
 
 # Generation and session minting share a process-local window.
 generation_limiter = SlidingWindow(_limit_per_minute(), 60.0)
+job_slots = JobSlots(max_concurrent())
 session_limiter = SlidingWindow(max(_limit_per_minute() * 4, 20), 60.0)
 
 
@@ -83,6 +87,20 @@ def _peer(request: Request) -> str:
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
+
+
+def plan_limit(description: str) -> str | None:
+    from the_canvas.prompt_parser import parse_prompt
+
+    plan = parse_prompt(description)
+    width, height = parse_resolution(plan.resolution)
+    return size_error(
+        plan.total_duration_s,
+        width,
+        height,
+        duration_cap=max_duration_s(),
+        edge_cap=max_edge(),
+    )
 
 
 def socket_error(code: str) -> dict:
@@ -209,26 +227,40 @@ async def generate_rest(
     problem = generation_error(req.description, req.quality, req.voice, req.captions)
     if problem:
         return JSONResponse(client_code(problem), status_code=400)
+    if prompt_refusal(req.description):
+        log_event("generate", status="refused", code="content_refused", transport="http")
+        return JSONResponse(client_code("content_refused"), status_code=400)
+    limited = plan_limit(req.description)
+    if limited:
+        return JSONResponse(client_code(limited), status_code=400)
+    if not job_slots.try_start(subject):
+        return JSONResponse(client_code("too_many_jobs"), status_code=429)
     try:
-        p = get_pipeline()
-        output = p.create(
-            description=req.description,
-            quality=req.quality,
-            voice=req.voice,
-            include_voiceover=req.voiceover,
-            caption_style=req.captions,
-        )
-        log_event("generate", status="done", transport="http")
-        return JSONResponse({"status": "done", "output_path": output})
-    except Exception as e:
-        log_event(
-            "generate",
-            status="error",
-            transport="http",
-            error_type=type(e).__name__,
-            detail=public_error(e),
-        )
-        return JSONResponse(client_code("generation_failed"), status_code=500)
+        try:
+            p = get_pipeline()
+            output = p.create(
+                description=req.description,
+                quality=req.quality,
+                voice=req.voice,
+                include_voiceover=req.voiceover,
+                caption_style=req.captions,
+            )
+            log_event("generate", status="done", transport="http")
+            return JSONResponse({"status": "done", "output_path": output})
+        except ContentRefused:
+            log_event("generate", status="refused", code="content_refused", transport="http")
+            return JSONResponse(client_code("content_refused"), status_code=400)
+        except Exception as e:
+            log_event(
+                "generate",
+                status="error",
+                transport="http",
+                error_type=type(e).__name__,
+                detail=public_error(e),
+            )
+            return JSONResponse(client_code("generation_failed"), status_code=500)
+    finally:
+        job_slots.finish(subject)
 
 
 @app.get("/api/output/{filename}")
@@ -284,14 +316,31 @@ async def websocket_endpoint(ws: WebSocket):
                 if problem:
                     await ws.send_json(socket_error(problem))
                     continue
-                await _run_generation(
-                    ws,
-                    msg.get("description", ""),
-                    msg.get("quality", "high"),
-                    msg.get("voice", "af_heart"),
-                    msg.get("voiceover", True),
-                    msg.get("captions"),
-                )
+                if prompt_refusal(msg.get("description", "")):
+                    log_event("generate", status="refused", code="content_refused", transport="websocket")
+                    await ws.send_json(socket_error("content_refused"))
+                    continue
+                description = msg.get("description", "")
+                if not isinstance(description, str):
+                    description = ""
+                limited = plan_limit(description)
+                if limited:
+                    await ws.send_json(socket_error(limited))
+                    continue
+                if not job_slots.try_start(subject):
+                    await ws.send_json(socket_error("too_many_jobs"))
+                    continue
+                try:
+                    await _run_generation(
+                        ws,
+                        description,
+                        msg.get("quality", "high"),
+                        msg.get("voice", "af_heart"),
+                        msg.get("voiceover", True),
+                        msg.get("captions"),
+                    )
+                finally:
+                    job_slots.finish(subject)
 
     except WebSocketDisconnect:
         if ws in connected_websockets:
@@ -335,6 +384,9 @@ async def _run_generation(ws, description, quality, voice, include_voiceover, ca
 
             send("done", "Complete", {"output_path": output})
 
+        except ContentRefused:
+            send("error", "", client_code("content_refused"))
+            log_event("generate", status="refused", code="content_refused", transport="websocket")
         except Exception as e:
             send("error", "", client_code("generation_failed"))
             log_event(
