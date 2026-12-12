@@ -4,6 +4,10 @@ Updated 2026-12-12 on `fix/launch-2027`. Draft PR only: https://github.com/onlyt
 
 Public repo. No live secrets belong in git.
 
+## Batch 2 progress
+
+- Image editor Save and Copy bake brightness, contrast, saturation, and zoom into the PNG. The preview filter string and the crop math are covered by `tests/node/adjust.test.mjs`.
+
 ## What this branch is
 
 Three clients still share the repo. None of them is an iOS or Android app, and this is not an Expo project.

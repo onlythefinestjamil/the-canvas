@@ -36,7 +36,7 @@ export default function ImageEditor({ item, onClose, onAdjust }: Props) {
 
   const handleCopy = async () => {
     try {
-      await copyImageToClipboard(item);
+      await copyImageToClipboard(item, { brightness, contrast, saturation, zoom });
       setCopyMsg('Copied!');
     } catch (e) {
       setCopyMsg(String((e as Error).message || e));
@@ -46,7 +46,7 @@ export default function ImageEditor({ item, onClose, onAdjust }: Props) {
 
   const handleDownload = async () => {
     try {
-      await downloadItem(item);
+      await downloadItem(item, { brightness, contrast, saturation, zoom });
       setDlMsg('Saved');
     } catch (e) {
       setDlMsg(String((e as Error).message || e));
